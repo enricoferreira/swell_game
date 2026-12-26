@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley;
 uniform int kind=0; uniform sampler2D n : filter_linear_mipmap, repeat_enable;
-uniform vec3 tone : source_color=vec3(0.58,0.40,0.29); uniform vec3 cloth : source_color=vec3(0.03,0.13,0.22); uniform vec3 cloth2 : source_color=vec3(0.90,0.36,0.16); uniform float wet=0.0;
+uniform vec3 tone : source_color=vec3(0.58,0.40,0.29); uniform vec3 cloth : source_color=vec3(0.03,0.13,0.22); uniform vec3 cloth2 : source_color=vec3(0.90,0.36,0.16); uniform float wet=0.0; uniform float near_cut=0.0;
 varying vec3 q; varying vec3 qn;
 void vertex(){ q=VERTEX; qn=NORMAL; }
 void fragment(){

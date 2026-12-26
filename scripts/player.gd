@@ -106,6 +106,7 @@ func t_ride(dt:float,press:bool) -> void:
 		var lim:=lerpf(1.5,0.05,assist)*w.H
 		if side>0.0: w.p1=minf(w.p1,maxf(u+lim,w.x0))
 		else: w.p2=maxf(w.p2,minf(u-lim,w.x0))
+	if fresh<2.2 and v<0.62 and w.ph(u)<=1.7: v=move_toward(v,0.68,dt*0.30*assist)
 	if fresh<1.5 and w.ph(u)>1.7 and v<0.70: v=move_toward(v,0.72,dt*lerpf(0.10,0.34,assist))
 	var sub:=4; var h:=dt/sub; stall=inp.stall and st==S.RIDE
 	for i in sub:
@@ -152,10 +153,10 @@ func fall_off() -> void: # descolou do lip: queda livre ate a base
 	rv.y=minf(rv.y,0.5); vel=Vector3(rv.x*0.92,rv.y,sea.c+maxf(rv.z,0.8)); P=w.pos(u,v)+Vector3(0,-0.1,0.30*w.H*0.5); go(S.AIR); hit.emit("aereo")
 func place(dt:float) -> void:
 	var b:Dictionary=BP[bt]; var roll:=-steer_s*0.42*clampf(vel.length()/8.0,0.4,1.0)+bal*0.20; var B:=Basis(f.cross(n).normalized(),n,-f); xf=Transform3D(B*Basis(Vector3(0,0,1),-roll),P+n*0.045); board.global_transform=xf; body.global_transform=xf
-	var want:=0.28+0.25*absf(steer_s)+(0.25 if inp.act and pop>=1.0 else 0.0); want=maxf(want,0.82*intube); crouch=lerpf(crouch,want,1.0-exp(-dt*7.0))
+	var want:=0.28+0.25*absf(steer_s)+(0.25 if inp.act and pop>=1.0 else 0.0); want=maxf(want,clampf(0.82*2.5/maxf(w.H,1.0),0.78,1.05)*intube); crouch=lerpf(crouch,want,1.0-exp(-dt*7.0))
 	var gf:=-1.0 if goofy else 1.0; var s:=Body.stand(Board.TYPES[bt].L,gf,crouch,roll*1.1,intube,absf(steer_s),tm,clampf(steer_s*-0.5,-0.4,0.4))
 	if intube>0.3: # mao na parede
-		var wall:=xf.affine_inverse()*w.pos(u+f.x*0.55,clampf(v-0.085,0.56,1.0)); var sidew:=-1.0 if f.x>0 else 1.0; var kk:="hl" if sidew<0 else "hr"; wall.z=clampf(wall.z,-0.75,-0.25); wall.x=clampf(wall.x,-0.85,0.85); wall.y=clampf(wall.y,0.35,1.25); s[kk]=(s[kk] as Vector3).lerp(wall,intube*0.9)
+		var wall:=xf.affine_inverse()*w.pos(u+f.x*0.55,clampf(v-0.085,0.56,1.0)); var sidew:=-1.0 if f.x>0 else 1.0; var kk:="hl" if sidew<0 else "hr"; wall.z=clampf(wall.z,-0.75,-0.25); wall.x=clampf(wall.x,-0.85,0.85); wall.y=clampf(wall.y,0.30,0.72); s[kk]=(s[kk] as Vector3).lerp(wall,intube*0.9)
 	if st==S.GLIDE: s=Body.prone(ph,1.0,0.0); ph+=dt*6.0
 	elif pop<1.0: crouch=0.95; var pr:=Body.prone(ph,0.0,1.0); body.blend(pr if pop<0.35 else s,1.0-exp(-dt*16.0)); return
 	body.blend(s,1.0-exp(-dt*12.0))
@@ -174,9 +175,10 @@ func t_wipe(dt:float) -> void:
 	if state_t>2.9: under=0.0; yaw=0.0; vel=Vector3.ZERO; go(S.PADDLE); body.cur.clear(); say.emit("Você voltou à superfície. Outra onda vem atrás: prepare o Espaço.")
 func t_air(dt:float) -> void:
 	vel.y-=G*dt; P+=vel*dt; f=f.rotated(Vector3.UP,-inp.x*dt*3.0); var s:=sea.surface(P.x,P.z); f=(f-Vector3.UP*f.y*0.05).normalized(); n=n.lerp(Vector3.UP,dt*3.0).normalized(); u=P.x
-	if s.w==w and P.y<=s.y:
-		v=maxf(float(s.v),Wave.VTIP+0.05); rv=vel-Vector3(0,0,sea.c); var nn:=w.normal(u,v)
-		if float(s.zl)<-0.1: end_ride("Você caiu atrás da onda."); return
+	var fr:=w!=null and w.ph(P.x)>1.85 and w.local_z(P.x,P.z)>-0.30 and w.local_z(P.x,P.z)<3.8; var gy:float=sea.floor_y(P.x,P.z) if fr else float(s.y)
+	if s.w==w and P.y<=gy:
+		v=w.v_front(P.x,P.z) if fr else maxf(float(s.v),Wave.VTIP+0.05); rv=vel-Vector3(0,0,sea.c); var nn:=w.normal(u,v)
+		if not fr and float(s.zl)<-0.1: end_ride("Você caiu atrás da onda."); return
 		if vel.dot(nn)<-6.8-2.6*assist: wipe("Pouso pesado demais."); return
 		bal+=0.35*signf(randf()-0.5)*(1.0-0.6*assist); st=S.RIDE; hit.emit("pouso"); return
 	elif s.w!=w and P.y<=s.y: end_ride("Você caiu atrás da onda."); return

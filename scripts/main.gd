@@ -1,6 +1,6 @@
 extends Node3D
 var sea:=Sea.new(); var scen:=Scenery.new(); var pl:=Player.new(); var hud:=Hud.new(); var cam:=Camera3D.new(); var sun:=DirectionalLight3D.new(); var env:=Environment.new(); var sky_m:=ShaderMaterial.new()
-var sky_t:=-99.0; var mode:=0; var playing:=false; var paused:=false; var look:=Vector2.ZERO; var look_v:=0.0; var cy:=0.0; var croll:=0.0; var cbas:=Basis(); var cpos:=Vector3.ZERO; var snap:=true; var shake:=0.0; var racks:Array[Node3D]=[]; var near_b:=-1; var q_auto:=true; var q:=2; var fa:=0.0; var fn:=0; var ftot:=60.0; var au:={}; var prints:Array[Decal]=[]; var pi_n:=0; var pt_n:=0.0; var spit_t:=0.0; var bus_u:=0; var tried:=0
+var sky_t:=-99.0; var mode:=0; var playing:=false; var paused:=false; var look:=Vector2.ZERO; var look_v:=0.0; var cy:=0.0; var cy_r:=0.0; var croll:=0.0; var cbas:=Basis(); var cpos:=Vector3.ZERO; var snap:=true; var shake:=0.0; var racks:Array[Node3D]=[]; var near_b:=-1; var q_auto:=true; var q:=2; var fa:=0.0; var fn:=0; var ftot:=60.0; var au:={}; var prints:Array[Decal]=[]; var pi_n:=0; var pt_n:=0.0; var spit_t:=0.0; var bus_u:=0; var tried:=0
 const CAMS:=["Primeira pessoa","Atrás do surfista","Do canal","Drone","Bico da prancha"]
 func _ready() -> void:
 	randomize(); if OS.has_feature("template") and OS.get_cmdline_user_args().is_empty(): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -214,11 +214,16 @@ func camera(dt:float) -> void:
 			elif pl.st==S.WALK: fov=74
 			if pl.st==S.WIPE or pl.drag_t>0.0: bas=Basis(Vector3.UP,yw+0.4*sin(sea.t*2.3))*Basis(Vector3.RIGHT,0.3*sin(sea.t*3.1))*Basis(Vector3(0,0,1),0.9*sin(sea.t*2.6)); fov=86; k=5
 			else: cy=lerp_angle(cy,yw,1.0-exp(-dt*(9.0 if on else 22.0))) if not snap else yw; bas=Basis(Vector3.UP,cy+look.x)*Basis(Vector3.RIGHT,pit+look.y)*Basis(Vector3(0,0,1),rol)
-			pos=eye+bas*Vector3(0,0.02,-0.06); k=60.0
+			pos=eye+bas*Vector3(0,0.02,-0.06-0.10*pl.intube); k=60.0
+			if on and pl.w!=null:
+				var rf:=minf(pl.w.roof(pos.x,pos.z),pl.w.roof(pos.x+hd.x*0.5,pos.z)); cy_r=lerpf(cy_r,clampf(pos.y-(rf-0.24),0.0,0.34),1.0-exp(-dt*12.0)) if not snap else clampf(pos.y-(rf-0.24),0.0,0.34); pos.y=maxf(pos.y-cy_r,sea.floor_y(pos.x,pos.z)+0.28)
 		1:
 			var ds:=3.4 if pl.st==S.WALK else lerpf(5.2,3.1,pl.intube); var a:=atan2(-hd.x,-hd.z)
 			if on: a=atan2(-pl.vel.x,-(pl.vel.z-sea.c*0.55))
-			var b:=Basis(Vector3.UP,a+look.x)*Basis(Vector3.RIGHT,clampf(look.y*0.7-0.20*(1.0-pl.intube),-1.2,0.35)); var piv:=pl.P+Vector3.UP*lerpf(1.25,0.75,pl.intube); pos=piv+b*Vector3(0,0,ds); fov=66; k=7.0; pos=lift(pos,0.45); bas=Basis.looking_at(piv+hd*0.8-pos)
+			var b:=Basis(Vector3.UP,a+look.x)*Basis(Vector3.RIGHT,clampf(look.y*0.7-0.20*(1.0-pl.intube),-1.2,0.35)); var piv:=pl.P+Vector3.UP*lerpf(1.25,0.75,pl.intube); pos=piv+b*Vector3(0,0,ds); fov=66; k=7.0; bas=Basis.looking_at(piv+hd*0.8-pos)
+			if on: # de lado, com a parede ao fundo; no tubo, olhando para dentro dele
+				var of:=Vector3(-pl.side*1.9,1.35,4.3).lerp(Vector3(pl.side*3.5,0.55,0.55),Wave.ss(0,1,pl.intube)); pos=pl.P+Basis(Vector3.UP,look.x)*of; bas=Basis.looking_at(pl.P+Vector3(pl.side*0.5*(1.0-pl.intube),0.75,0)-pos); k=5.0
+			pos=lift(pos,0.40)
 		2:
 			var w:=pl.w if (on or pl.st==S.GLIDE) and pl.w!=null else null
 			if w!=null: pos=Vector3((w.p1+4.6*w.H) if pl.side>0 else (w.p2-4.6*w.H),1.3,w.crest_z+3.6*w.H); pos.x=pl.P.x+pl.side*maxf(absf(pos.x-pl.P.x),7.5); fov=46
@@ -232,7 +237,7 @@ func camera(dt:float) -> void:
 	var ad:=Vector3(0,0,sea.c)*dt if on and m!=0 else Vector3.ZERO
 	if snap: cpos=pos; cbas=bas; snap=false
 	else: cpos=(cpos+ad).lerp(pos,1.0-exp(-dt*k)) if m!=0 else pos; cbas=Basis(cbas.get_rotation_quaternion().slerp(bas.get_rotation_quaternion(),1.0-exp(-dt*(k if m==0 else k*1.4)))) if m!=0 or pl.st==S.WIPE else bas
-	var j:=shake*shake*0.05; cam.global_transform=Transform3D(cbas*Basis.from_euler(Vector3(sin(sea.t*31.0),sin(sea.t*27.0+1.0),sin(sea.t*23.0))*j),cpos); cam.fov=lerpf(cam.fov,fov,1.0-exp(-dt*5.0)); cam.cull_mask=0xFFFFF if mode!=0 or m!=0 else 0xFFFFF&~2
+	var j:=shake*shake*0.05; cam.global_transform=Transform3D(cbas*Basis.from_euler(Vector3(sin(sea.t*31.0),sin(sea.t*27.0+1.0),sin(sea.t*23.0))*j),cpos); cam.fov=lerpf(cam.fov,fov,1.0-exp(-dt*5.0)); pl.body.setp("near_cut",0.27 if m==0 else 0.0); cam.cull_mask=0xFFFFF if mode!=0 or m!=0 else 0xFFFFF&~2
 func lift(p:Vector3,h:float) -> Vector3:
 	var y:float=sea.floor_y(p.x,p.z) if pl.st==Player.S.RIDE or pl.st==Player.S.AIR else float(sea.surface(p.x,p.z).y)
 	p.y=maxf(p.y,maxf(y,scen.height(p.x,p.z))+h); return p

@@ -69,12 +69,7 @@ func floor_y(x:float,z:float) -> float: # agua sob quem esta na frente da onda, 
 	if w==null: return 0.0
 	var zl:=w.local_z(x,z); var p:=w.ph(x)
 	if p<1.9 or zl<-0.25 or zl>3.9: return float(surface(x,z).y)
-	var a:=0.74; var b:=1.0
-	for i in 16:
-		var m:=(a+b)*0.5
-		if w.raw(m,p).x<zl: a=m
-		else: b=m
-	return w.pos(x,(a+b)*0.5).y
+	return w.pos(x,w.v_front(x,z)).y
 func draw(cam:Vector3) -> void:
 	var cxx:=roundf(focus.x*2.0)/2.0; var near:Wave=null; var bd:=1e9
 	for w in waves:

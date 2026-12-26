@@ -40,3 +40,20 @@ func v_at(x:float,z:float) -> float:
 func mat(x:float,v:float) -> float: # coordenada que acompanha a agua (igual ao shader)
 	var p:=ph(x); var q:=clampf(v,0,1)*(nv-1); var i:=mini(int(q),nv-2); var qy:=clampf(p/6.0,0,1)*(np-1); var j:=mini(int(qy),np-2); var o:=(j*nv+i)*4; var o2:=o+nv*4; var fx:=q-i; var fy:=qy-j
 	var arc:=lerpf(lerpf(pr[o+3],pr[o+7],fx),lerpf(pr[o2+3],pr[o2+7],fx),fy); return pos(x,v).z-(arc-(V1-raw(v,p).x))*H
+
+func v_front(x:float,z:float) -> float: # base da onda, por baixo do lip
+	var zl:=local_z(x,z); var p:=ph(x); var a:=0.74; var b:=1.0
+	for i in 16:
+		var m:=(a+b)*0.5
+		if raw(m,p).x<zl: a=m
+		else: b=m
+	return (a+b)*0.5
+func roof(x:float,z:float) -> float: # teto do tubo sobre um ponto; 999 se for ceu aberto
+	var p:=ph(x)
+	if p<1.75 or p>4.3: return 999.0
+	var zl:=local_z(x,z); var best:=999.0; var a:=lerpf(0.42,1.0,exp(-pow(dc(x)/22.0,2)))
+	var last:=raw(VTIP+0.002,p)
+	for i in 16:
+		var q:=raw(VTIP+0.014+i*0.012,p); var under:=q.x<last.x-0.002; last=q      # so conta o que olha para baixo
+		if under and absf(q.x-zl)<0.10: best=minf(best,q.y*a*H)
+	return best

@@ -61,7 +61,7 @@ static func stand(bL:float,gf:float,crouch:float,lean:float,tube:float,arm:float
 	var tors:=(up+f*(0.20+0.55*crouch)+Vector3(lean*0.42,0,-0.16-0.12*crouch)).normalized()
 	var cf:=(f*0.72+Vector3(0,-0.15,-0.70)).normalized(); var br:=sin(t*1.7)*0.012
 	var ff:=Vector3(gf*-0.02,y0,fr); var bf:=Vector3(gf*-0.02,y0,back); var fb:=face(Vector3(gf,-0.02,-0.35),up); var bb:=face(Vector3(gf,-0.02,0.10),up)
-	var fh:=Vector3(gf*lerpf(0.30,0.34,tube)+lean*0.2,y0+hy+lerpf(0.36,0.30,tube)+0.10*arm+br,fr-lerpf(0.28,0.46,tube)); var bh:=Vector3(gf*lerpf(0.28,0.30,tube)-lean*0.12,y0+hy+lerpf(0.42,0.10,tube)-0.12*arm+br,back+lerpf(0.36,0.08,tube))
+	var fh:=Vector3(gf*lerpf(0.30,0.34,tube)+lean*0.2,y0+hy+lerpf(0.36,0.06,tube)+0.10*arm+br,fr-lerpf(0.28,0.46,tube)); var bh:=Vector3(gf*lerpf(0.28,0.30,tube)-lean*0.12,y0+hy+lerpf(0.42,0.10,tube)-0.12*arm+br,back+lerpf(0.36,0.08,tube))
 	var P:={"hip":hip,"hipB":face((f+Vector3(0,0,-0.25)).normalized(),(up+f*0.15*crouch).normalized()),"chestB":face(cf,tors),"headB":face(Vector3(gf*0.10+look*0.5,-0.10,-1),up+Vector3(lean*0.2,0,0)),"curl":0.06}
 	var el:=Vector3(-gf*0.5,-0.7,0.1)
 	if gf>0: P.merge({"fl":ff,"fr":bf,"flB":fb,"frB":bb,"hl":fh,"hr":bh,"el":el,"er":el,"kl":Vector3(gf,0.1,-0.35),"kr":Vector3(gf,0.1,-0.25)})

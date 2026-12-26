@@ -9,7 +9,7 @@ func _process(dt:float) -> void:
 	t+=dt; var p:Player=g.pl; var S:=Player.S
 	if t>0.5 and not g.playing: g.begin()
 	if not g.playing: return
-	if p.st!=last: last=p.st; print("%6.1f  estado %s  x=%.0f z=%.0f"%[t,S.keys()[p.st],p.P.x,p.P.z])
+	if p.st!=last: last=p.st;  print("%6.1f  estado %s  x=%.0f z=%.0f"%[t,S.keys()[p.st],p.P.x,p.P.z])
 	key(KEY_SHIFT,false)
 	match p.st:
 		S.WALK:
