@@ -3,7 +3,8 @@ var sea:=Sea.new(); var scen:=Scenery.new(); var pl:=Player.new(); var hud:=Hud.
 var sky_t:=-99.0; var mode:=0; var playing:=false; var paused:=false; var look:=Vector2.ZERO; var look_v:=0.0; var cy:=0.0; var croll:=0.0; var cbas:=Basis(); var cpos:=Vector3.ZERO; var snap:=true; var shake:=0.0; var racks:Array[Node3D]=[]; var near_b:=-1; var q_auto:=true; var q:=2; var fa:=0.0; var fn:=0; var ftot:=60.0; var au:={}; var prints:Array[Decal]=[]; var pi_n:=0; var pt_n:=0.0; var spit_t:=0.0; var bus_u:=0; var tried:=0
 const CAMS:=["Primeira pessoa","Atrás do surfista","Do canal","Drone","Bico da prancha"]
 func _ready() -> void:
-	randomize(); add_child(sea); sea.setup(); add_child(scen); scen.build(0.0); add_child(pl); pl.setup(sea,scen); world(); add_child(hud); sounds(); footprints(); boards()
+	randomize(); if OS.has_feature("template") and OS.get_cmdline_user_args().is_empty(): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	add_child(sea); sea.setup(); add_child(scen); scen.build(0.0); add_child(pl); pl.setup(sea,scen); world(); add_child(hud); sounds(); footprints(); boards()
 	pl.say.connect(func(t): hud.say(t)); pl.finished.connect(func(r): hud.result(r)); pl.hit.connect(on_hit); hud.start.connect(begin); hud.changed.connect(on_opt); hud.act.connect(on_act)
 	var a:=OS.get_cmdline_user_args(); set_quality(int(a[1]) if a.size()>1 and a[0]=="demo" else 2); on_opt("mar",1); on_opt("hora",0); on_opt("ajuda",0); pl.visible=false; hud.first.grab_focus()
 	if a.size()>0 and a[0]=="robo": add_child(load("res://scripts/robo.gd").new())
@@ -96,11 +97,12 @@ func mix(dt:float) -> void:
 	var c:=cam.global_position; var br:=0.0
 	for w in sea.waves:
 		if w.p1-w.p2>2.0: br=maxf(br,w.H*0.45*exp(-maxf(absf(c.z-w.crest_z)-6.0,0.0)/26.0)*exp(-maxf(maxf(c.x-w.p1,w.p2-c.x),0.0)/45.0))
-	var un:=c.y<cam_surf()-0.02; var tb:=pl.intube if playing else 0.0; vol("mar",0.42*(1.0-0.7*tb),dt); vol("quebra",clampf(br,0,1)*(1.0-0.45*tb),dt); vol("tubo",tb*0.95,dt); vol("prancha",clampf(pl.speed/14.0,0,1)*0.34 if playing and pl.st==Player.S.RIDE else 0.0,dt); vol("vento",0.16+clampf(pl.speed/16.0,0,0.5)*0.5,dt); vol("fundo",0.8 if un else 0.0,dt*2)
+	var un:=playing and pl.under>0.25 and c.y<cam_surf()-0.02; var tb:=pl.intube if playing else 0.0; vol("mar",0.42*(1.0-0.7*tb),dt); vol("quebra",clampf(br,0,1)*(1.0-0.45*tb),dt); vol("tubo",tb*0.95,dt); vol("prancha",clampf(pl.speed/14.0,0,1)*0.34 if playing and pl.st==Player.S.RIDE else 0.0,dt); vol("vento",0.16+clampf(pl.speed/16.0,0,0.5)*0.5,dt); vol("fundo",0.8 if un else 0.0,dt*2)
 	(AudioServer.get_bus_effect(bus_u,0) as AudioEffectLowPassFilter).cutoff_hz=lerpf((AudioServer.get_bus_effect(bus_u,0) as AudioEffectLowPassFilter).cutoff_hz,420.0 if un else 20000.0,1.0-exp(-dt*9.0)); env.fog_enabled=un; hud.under.color.a=lerpf(hud.under.color.a,0.25 if un else 0.0,1.0-exp(-dt*10.0))
-func cam_surf() -> float: return float(sea.surface(cam.global_position.x,cam.global_position.z).y) if pl.intube<0.3 or not playing else -99.0
+func cam_surf() -> float: return float(sea.surface(cam.global_position.x,cam.global_position.z).y) if pl.st!=Player.S.RIDE and pl.st!=Player.S.AIR else -99.0
 # ---------------- entrada ----------------
 func _input(e:InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F11: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	if not playing: return
 	if e is InputEventMouseMotion and not paused:
 		var d:Vector2=e.relative*0.0023
@@ -231,4 +233,6 @@ func camera(dt:float) -> void:
 	if snap: cpos=pos; cbas=bas; snap=false
 	else: cpos=(cpos+ad).lerp(pos,1.0-exp(-dt*k)) if m!=0 else pos; cbas=Basis(cbas.get_rotation_quaternion().slerp(bas.get_rotation_quaternion(),1.0-exp(-dt*(k if m==0 else k*1.4)))) if m!=0 or pl.st==S.WIPE else bas
 	var j:=shake*shake*0.05; cam.global_transform=Transform3D(cbas*Basis.from_euler(Vector3(sin(sea.t*31.0),sin(sea.t*27.0+1.0),sin(sea.t*23.0))*j),cpos); cam.fov=lerpf(cam.fov,fov,1.0-exp(-dt*5.0)); cam.cull_mask=0xFFFFF if mode!=0 or m!=0 else 0xFFFFF&~2
-func lift(p:Vector3,h:float) -> Vector3: p.y=maxf(p.y,maxf(float(sea.surface(p.x,p.z).y),scen.height(p.x,p.z))+h); return p
+func lift(p:Vector3,h:float) -> Vector3:
+	var y:float=sea.floor_y(p.x,p.z) if pl.st==Player.S.RIDE or pl.st==Player.S.AIR else float(sea.surface(p.x,p.z).y)
+	p.y=maxf(p.y,maxf(y,scen.height(p.x,p.z))+h); return p

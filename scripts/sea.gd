@@ -64,6 +64,17 @@ func surface(x:float,z:float) -> Dictionary: # altura, normal e fase da agua num
 	if zl<-6.9 or zl>3.9: return {"y":ch+swash(x,z),"n":Vector3.UP,"p":w.ph(x),"w":w,"v":0.0 if zl<0 else 1.0,"zl":zl}
 	var v:=w.v_at(x,z); var n:=w.normal(x,v); if n.y<0.05: n=Vector3(n.x,0.05,n.z).normalized()
 	return {"y":w.pos(x,v).y+ch*0.5+swash(x,z),"n":n,"p":w.ph(x),"w":w,"v":v,"zl":zl}
+func floor_y(x:float,z:float) -> float: # agua sob quem esta na frente da onda, mesmo debaixo do lip
+	var w:=wave_at(z)
+	if w==null: return 0.0
+	var zl:=w.local_z(x,z); var p:=w.ph(x)
+	if p<1.9 or zl<-0.25 or zl>3.9: return float(surface(x,z).y)
+	var a:=0.74; var b:=1.0
+	for i in 16:
+		var m:=(a+b)*0.5
+		if w.raw(m,p).x<zl: a=m
+		else: b=m
+	return w.pos(x,(a+b)*0.5).y
 func draw(cam:Vector3) -> void:
 	var cxx:=roundf(focus.x*2.0)/2.0; var near:Wave=null; var bd:=1e9
 	for w in waves:
