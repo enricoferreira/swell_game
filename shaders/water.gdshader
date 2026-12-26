@@ -8,7 +8,8 @@ uniform vec3 deep_col : source_color = vec3(0.0,0.17,0.27);
 uniform vec3 glow_col : source_color = vec3(0.09,0.62,0.63);
 uniform vec3 sand_col : source_color=vec3(0.72,0.62,0.45);
 varying vec2 m; varying float ph; varying float vv; varying float dd; varying float thick; varying float white; varying vec3 wp; varying vec3 T; varying vec3 B; varying float arcm;
-uniform vec4 wtrail[24]; uniform float wake_w=0.22;   // x, material z, instante, forca
+uniform vec4 wtrail[24]; uniform float wake_w=0.22; uniform vec4 bpos=vec4(0.0); uniform vec4 bs=vec4(0.0); // prancha: centro e direcao / meia medida e forca
+   // x, material z, instante, forca
 float whitewater(float d,float v,float p){
 	float w=smoothstep(3.25,4.3,p)*smoothstep(0.30,0.42,v)*(1.0-smoothstep(0.965,1.0,v));
 	return w*(1.0-0.45*smoothstep(5.0,6.0,p));
@@ -53,6 +54,13 @@ void fragment(){
 	float sa=texture(foam_tex,vec2(m.x*0.047,m.y*0.009)).g; s.x+=(st2-st)*(1.2+4.0*sa*sa)*face*exp(-dist/70.0);
 	{ float ra=(vv<VTIP)?arcm+t*8.4:arcm-t*8.4; float pr=smoothstep(2.0,2.8,ph)*(1.0-smoothstep(4.0,4.6,ph))*core*(1.0-smoothstep(0.62,0.76,vv))*smoothstep(0.38,0.44,vv);
 	float g0=texture(foam_tex,vec2(m.x*0.10,ra*0.018)).g, g1=texture(foam_tex,vec2(m.x*0.10+0.012,ra*0.018)).g; s=mix(s,s*0.45+vec2((g1-g0)*3.2,0.0),pr); }
+	// sulco da prancha: a agua afunda no meio e levanta nas bordas
+	if(dist<60.0){ vec2 gs=vec2(0.0);
+		for(int i=0;i<14;i++){ vec4 A=wtrail[i],C=wtrail[i+1]; if(A.w<=0.0||C.w<=0.0) continue; vec2 ab=C.xy-A.xy; float L=dot(ab,ab); if(L>49.0||L<1e-5) continue; float h=dot(m-A.xy,ab)/L; if(h<0.0||h>1.0) continue; vec2 r=m-A.xy-ab*h; float ag=t-mix(A.z,C.z,h); float w=wake_w*0.9+0.34*ag; float q=length(r)/w; gs+=normalize(r+vec2(1e-5))*(q*exp(-q*q*1.4)*1.9-1.2*(q-1.5)*exp(-sq(q-1.5)*7.0))*exp(-ag*1.1)*min(A.w,C.w); }
+		s+=gs*0.62*exp(-dist/40.0); }
+	float hull=0.0, ring=0.0;
+	if(bs.z>0.0&&dist<40.0){ vec2 dr=m-bpos.xy; vec2 dn=normalize(bpos.zw); vec2 e=vec2(dot(dr,dn),dot(dr,vec2(-dn.y,dn.x))); float al=e.x/bs.x; float hw=bs.y*sqrt(max(1.0-sq(al*0.96),0.0)); float o=abs(e.y)-hw; if(abs(al)>1.0) o=max(o,(abs(al)-1.0)*bs.x);
+		hull=exp(-max(o,0.0)/0.10)*bs.z; ring=exp(-sq((o-0.03)/(0.045+0.05*smoothstep(0.6,-1.0,al))))*bs.z*(0.45+0.55*smoothstep(0.9,-0.6,al)); s+=vec2(-dn.y,dn.x)*sign(e.y)*exp(-sq((o-0.10)/0.09))*0.5*bs.z; }
 	float fade=1.0/(1.0+dist*0.0016);
 	vec3 Nn=normalize(N-T*s.x*fade-B*s.y*fade);
 	// --- espuma ---
@@ -97,6 +105,7 @@ void fragment(){
 		}
 		foam=max(foam,smoothstep(1.0-wk,1.30-wk*0.9,lace*0.6+mass*0.55+0.15*f2.b)*step(0.03,wk)); cov=max(cov,wk*0.6);
 	}
+	foam=max(foam,smoothstep(1.02-ring,1.30-ring*0.8,lace*0.35+mass*0.45+0.40*f4.g)*step(0.03,ring));
 	// --- volume da agua ---
 	float up=0.5+0.5*Nn.y;
 	vec3 L=normalize(sun_dir);
@@ -113,7 +122,7 @@ void fragment(){
 	sss*=mix(1.0,0.50,deepin); body*=mix(1.0,0.55,deepin);
 	sss*=1.0+roof*(0.9*(fa-0.5)+0.7*(fb-0.5));
 	sss+=roof*sun_col*vec3(0.10,0.30,0.24)*exp(-abs(vv-VTIP)/0.05)*(0.35+0.8*through);
-	vec3 vol=body+sss;
+	vec3 vol=(body+sss)*(1.0-0.55*hull);
 	float inside=core*smoothstep(1.9,2.8,ph)*(1.0-smoothstep(4.0,4.8,ph))*smoothstep(0.52,0.58,vv)*(1.0-smoothstep(0.80,0.92,vv));
 	// bolhas claras sob a espuma
 	vol+=glow_col*sky_col*0.22*smoothstep(0.0,0.7,cov)*(1.0-foam)*mass;
@@ -122,7 +131,7 @@ void fragment(){
 	ALBEDO=mix(vec3(0.0),vec3(0.90,0.93,0.94)*mix(0.72,1.0,f2.b*0.5+mass*0.5),foam);
 	EMISSION=mix(vol,sky_col*0.06*vec3(0.85,1.0,1.02)+inside*(sky_col*0.22+sun_col*0.20)*vec3(0.72,0.95,0.97)*trans.g,foam);
 	ROUGHNESS=mix(mix(clamp(0.05+dist*0.0007,0.05,0.32),0.42,film),0.95,foam);
-	SPECULAR=mix(0.36,0.2,foam); METALLIC=0.0;
+	SPECULAR=mix(0.36*(1.0-0.65*hull),0.2,foam); METALLIC=0.0;
 	AO=mix(1.0,0.22,inside); AO_LIGHT_AFFECT=0.0;
 	vec3 wn=Nn;
 	if(foam>0.01){ // relevo da espuma

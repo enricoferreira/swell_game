@@ -1,7 +1,7 @@
 class_name Body extends Node3D
 # Surfista: esqueleto movido por alvos (maos, pes, quadril). Espaco: -Z frente, +X direita
 const N:=["pelvis","spine","chest","neck","head","uarmL","farmL","handL","faL","fbL","thighL","shinL","footL","uarmR","farmR","handR","faR","fbR","thighR","shinR","footR"]
-var sk:=Skeleton3D.new(); var jp:PackedVector3Array; var tip:PackedVector3Array; var parts:Array[MeshInstance3D]=[]; var cur:={}; var eye:=Vector3.ZERO; var headb:=Basis()
+var sk:=Skeleton3D.new(); var jp:PackedVector3Array; var tip:PackedVector3Array; var parts:Array[MeshInstance3D]=[]; var cur:={}; var eye:=Vector3.ZERO; var headb:=Basis(); var dt:=0.016; var sv:={}
 static func face(f:Vector3,u:Vector3) -> Basis: # x=esquerda do corpo, y=cima, z=frente
 	var z:=f.normalized(); var x:=u.cross(z).normalized(); return Basis(x,z.cross(x),z)
 func _init() -> void:
@@ -19,12 +19,16 @@ func _init() -> void:
 		var nv:=b.decode_s32(o); var ni:=b.decode_s32(o+4); o+=8; var ar:=[]; ar.resize(Mesh.ARRAY_MAX)
 		ar[Mesh.ARRAY_VERTEX]=v3.call(b.slice(o,o+nv*12).to_float32_array()); o+=nv*12
 		ar[Mesh.ARRAY_NORMAL]=v3.call(b.slice(o,o+nv*12).to_float32_array()); o+=nv*12
-		var tg:=b.slice(o,o+nv*4).to_float32_array(); o+=nv*4; var col:=PackedColorArray(); for q in tg: col.append(Color(q,q,q))
-		ar[Mesh.ARRAY_COLOR]=col; ar[Mesh.ARRAY_BONES]=b.slice(o,o+nv*16).to_int32_array(); o+=nv*16; ar[Mesh.ARRAY_WEIGHTS]=b.slice(o,o+nv*16).to_float32_array(); o+=nv*16
+		var tg:=b.slice(o,o+nv*8).to_float32_array(); o+=nv*8; var uv:=PackedVector2Array(); uv.resize(nv)
+		for i in nv: uv[i]=Vector2(tg[i*2],tg[i*2+1])
+		ar[Mesh.ARRAY_TEX_UV]=uv; ar[Mesh.ARRAY_BONES]=b.slice(o,o+nv*16).to_int32_array(); o+=nv*16; ar[Mesh.ARRAY_WEIGHTS]=b.slice(o,o+nv*16).to_float32_array(); o+=nv*16
 		ar[Mesh.ARRAY_INDEX]=b.slice(o,o+ni*4).to_int32_array(); o+=ni*4
-		var am:=ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,ar)
+		var stt:=SurfaceTool.new(); stt.create_from_arrays(ar); stt.generate_tangents(); var am:=stt.commit()
 		var mi:=MeshInstance3D.new(); mi.mesh=am; mi.skin=skin; sk.add_child(mi); mi.skeleton=NodePath(".."); mi.extra_cull_margin=2.0; parts.append(mi)
-		var sm:=ShaderMaterial.new(); sm.shader=load("res://shaders/skin.gdshader"); sm.set_shader_parameter("kind",[0,1,0,2,3][s]); sm.set_shader_parameter("n",Water.foam); mi.material_override=sm
+		var sm:=ShaderMaterial.new(); sm.shader=load("res://shaders/skin.gdshader" if s<4 else "res://shaders/fios.gdshader"); sm.set_shader_parameter("n",Water.foam)
+		for tx in [["a",["pele_A","","pele_A","olho_A","cabelo_A","sobrancelha_A","cilios_A"][s]],["nm",["pele_N","","pele_N","","cabelo_N","",""][s]]]:
+			if tx[1]!="": sm.set_shader_parameter(tx[0],Arte.tex("res://assets/corpo/%s.img"%tx[1]))
+		sm.set_shader_parameter("kind",[0,1,0,2,0,1,1][s]); sm.set_shader_parameter("face",1.0 if s==2 else 0.0); mi.material_override=sm
 		if s>=2: mi.layers=2
 func setp(n:String,v) -> void:
 	for p in parts: (p.material_override as ShaderMaterial).set_shader_parameter(n,v)
@@ -38,11 +42,18 @@ func limb(a:int,b:int,c:int,root:Vector3,tg:Vector3,pole:Vector3,rp:Vector3,endb
 func fingers(h:int,curl:float,s:float) -> void:
 	var H:=sk.get_bone_pose(h); var ax:=Vector3(0,s,0).cross(jp[h+1]-jp[h]).normalized(); ax=(jp[h+1]-jp[h]).normalized().cross(Vector3(s*0.35,-1,0)).normalized()
 	var b1:=H.basis*Basis(ax,curl*0.9); var p1:=H*(jp[h+1]-jp[h]); sk.set_bone_pose(h+1,Transform3D(b1,p1)); sk.set_bone_pose(h+2,Transform3D(b1*Basis(ax,curl*1.1),p1+b1*(jp[h+2]-jp[h+1])))
-func blend(t:Dictionary,k:float) -> void:
-	if cur.is_empty(): cur=t.duplicate()
+const DAMP:={"hip":0.85,"hl":0.62,"hr":0.62,"el":0.8,"er":0.8,"fl":1.15,"fr":1.15,"kl":1.0,"kr":1.0}
+func blend(t:Dictionary,k:float,feet:=0.0) -> void: # molas em vez de interpolacao: o corpo tem peso, passa um pouco do ponto e assenta
+	if cur.is_empty(): cur=t.duplicate(); sv.clear()
+	var r:=-log(maxf(1.0-k,1e-6))/maxf(dt,1e-4); var h:=minf(dt,0.05)/3.0
 	for q in t:
 		if not cur.has(q): cur[q]=t[q]
-		elif t[q] is Basis: cur[q]=Basis((cur[q] as Basis).orthonormalized().get_rotation_quaternion().slerp((t[q] as Basis).orthonormalized().get_rotation_quaternion(),k))
+		elif t[q] is Basis: var kk:=k*(0.72 if q=="chestB" else 1.0) if feet==0.0 or not (q=="flB" or q=="frB") else 1.0; cur[q]=Basis((cur[q] as Basis).orthonormalized().get_rotation_quaternion().slerp((t[q] as Basis).orthonormalized().get_rotation_quaternion(),kk))
+		elif t[q] is Vector3:
+			if feet>0.0 and (q=="fl" or q=="fr" or q=="hip"): cur[q]=(cur[q] as Vector3).lerp(t[q],1.0-exp(-dt*feet)); continue
+			var o:=minf(r*1.35,30.0); var z:float=DAMP.get(q,1.0); var x:Vector3=cur[q]; var vv:Vector3=sv.get(q,Vector3.ZERO)
+			for i in 3: vv+=((t[q]-x)*o*o-vv*2.0*z*o)*h; x+=vv*h
+			cur[q]=x; sv[q]=vv
 		else: cur[q]=lerp(cur[q],t[q],k)
 	solve(cur)
 func solve(P:Dictionary) -> void:
@@ -79,14 +90,17 @@ static func sit(t:float) -> Dictionary:
 	var b:=sin(t*1.3)*0.015
 	return {"hip":Vector3(0,0.19,0.28),"hipB":face(Vector3(0,0,-1),Vector3.UP),"chestB":face(Vector3(0,-0.12,-1),Vector3(0,1,-0.10)),"headB":face(Vector3(0,-0.05,-1),Vector3.UP),"fl":Vector3(-0.42,-0.42,-0.02+b),"fr":Vector3(0.42,-0.42,-0.02-b),"flB":face(Vector3(-0.2,-0.4,-1),Vector3.UP),"frB":face(Vector3(0.2,-0.4,-1),Vector3.UP),
 		"kl":Vector3(-0.7,0.4,-1),"kr":Vector3(0.7,0.4,-1),"hl":Vector3(-0.20,0.27+b,-0.12),"hr":Vector3(0.20,0.27+b,-0.12),"el":Vector3(-1,-0.2,0.6),"er":Vector3(1,-0.2,0.6),"curl":0.3}
-static func walk(ph:float,sp:float,carry:bool,t:float) -> Dictionary:
-	var k:=clampf(sp/1.8,0,1); var st:=0.34*k*clampf(sp/2.2,0.8,1.5); var bob:=absf(sin(ph))*0.025*k
-	var P:={"hip":Vector3(sin(ph)*0.012*k,0.925+bob,0),"hipB":face(Vector3(sin(ph)*0.06*k,0,-1),Vector3.UP),"chestB":face(Vector3(-sin(ph)*0.10*k,-0.03,-1),Vector3(0,1,-0.05*k)),"headB":face(Vector3(0,-0.02,-1),Vector3.UP),"curl":0.45,"kl":Vector3(-0.08,0,-1),"kr":Vector3(0.08,0,-1)}
+static func walk(ph:float,sp:float,carry:bool,t:float) -> Dictionary: # passada: calcanhar, planta, ponta do pe; correr tem fase de voo
+	var k:=clampf(sp/1.1,0,1); var run:=Wave.ss(2.3,3.6,sp); var sf:=lerpf(0.61,0.37,run); var A:=minf(PI/4.1*lerpf(1.0,1.5,run)*sf,0.46)*k; var c:=ph/TAU; var lean:=0.03*k+0.15*run
+	var bob:=cos(ph*2.0+lerpf(-0.9,1.6,run))*lerpf(0.018,0.040,run)*-k; var sw:=sin(ph)*0.020*k; var idle:=sin(t*1.5)*0.005*(1.0-k); var y0:=lerpf(lerpf(0.925,0.895,k),0.865,run)+bob+idle
+	var P:={"hip":Vector3(sw,y0,0.02-0.05*run),"hipB":face(Vector3(-cos(ph)*0.13*k,0,-1),Vector3(-cos(ph)*0.035*k,1,-0.25*lean)),"chestB":face(Vector3(cos(ph)*0.17*k,-0.02-lean,-1),Vector3(sw*0.8,1,-lean)),"headB":face(Vector3(0,-0.02,-1),Vector3.UP),"curl":0.45,"kl":Vector3(-0.10,0,-1),"kr":Vector3(0.10,0,-1)}
 	for s in [-1.0,1.0]:
-		var q:float=ph+(PI if s>0 else 0.0); var z:=-sin(q)*st; var l:=maxf(cos(q),0.0)*0.13*k; var kk:="r" if s>0 else "l"
-		P["f"+kk]=Vector3(s*0.10,0.075+l,z); P["f"+kk+"B"]=face(Vector3(s*0.18,-0.35*maxf(-z/maxf(st,0.01),-0.2)*0.0-0.5*l/0.13*k*0.6,-1),Vector3.UP)
-		P["h"+kk]=Vector3(s*0.27,0.86,sin(q)*0.24*k-0.04); P["e"+kk]=Vector3(s*0.4,0,1)
-	if carry: P["hr"]=Vector3(0.40,0.74,-0.02); P["er"]=Vector3(0.6,0.0,1); P["curl"]=0.6
+		var u:=fposmod(c+(0.0 if s>0 else 0.5),1.0); var kk:="r" if s>0 else "l"; var z:=0.0; var y:=0.0; var tilt:=0.0 # tilt>0 ponta para baixo
+		if u<sf: var q:=u/sf; z=lerpf(-A,A,q); tilt=-0.35*(1.0-Wave.ss(0,0.18,q))*(1.0-run)+0.85*Wave.ss(0.62,1.0,q); y=0.11*Wave.ss(0.62,1.0,q)
+		else: var q:=(u-sf)/(1.0-sf); z=lerpf(A,-A,Wave.ss(0,1,q)); y=0.11*(1.0-Wave.ss(0,0.7,q))+lerpf(0.05,0.30,run)*sin(PI*pow(q,0.75)); tilt=lerpf(0.85,-0.35*(1.0-run),Wave.ss(0,lerpf(0.75,0.95,run),q))+run*0.6*sin(PI*q)
+		P["f"+kk]=Vector3(s*lerpf(0.095,0.07,run),0.075+y*k,z); P["f"+kk+"B"]=face(Vector3(s*0.14,-sin(tilt*k),-cos(tilt*k)),Vector3(0,cos(tilt*k),-sin(tilt*k)))
+		var a:=cos(ph+(PI if s>0 else 0.0)); var fw:=-a*lerpf(0.21,0.30,run)*k; P["h"+kk]=Vector3(s*lerpf(0.27,0.20,run),lerpf(0.85+0.05*absf(a)*k,1.06+0.14*maxf(a,0.0),run)+idle,fw-0.03-0.10*run); P["e"+kk]=Vector3(s*0.45,-0.1*run,1)
+	if carry: P["hr"]=Vector3(0.40,0.74+bob,-0.02); P["er"]=Vector3(0.6,0.0,1); P["curl"]=0.6
 	return P
 static func tumble(t:float) -> Dictionary:
 	var a:=t*5.0; var u:=Vector3(sin(a*0.7),cos(a),sin(a)*0.8).normalized(); var b:=face(Vector3(cos(a*0.9),sin(a*0.6),0.4).normalized(),u)

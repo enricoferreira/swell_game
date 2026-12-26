@@ -53,6 +53,10 @@ func run() -> void:
 			"long": g.mode=2; ride_to(0.6,4.0,2)
 			"nota": ride_to(-1.2,6.0,0); g.pl.end_ride("Você saiu por cima da onda."); g.hud.tick(0.1); sim(0.3,nothing)
 			"fundo": ride_to(0.5,2.0,0); g.pl.wipe("O lip caiu em cima de você."); sim(1.2,nothing)
+			"nub": g.on_opt("hora",3); ride_to(0.4,4.0,0)
+			"temp": g.on_opt("hora",4); ride_to(0.4,4.0,0)
+			"mata": g.on_opt("hora",0); g.pl.spawn_beach(); g.pl.yaw=PI; sim(1.0,nothing)
+			"mar2": g.pl.take(0); g.pl.lineup(); g.pl.yaw=PI; sim(1.0,func(t): nothing(t); g.pl.yaw=PI)
 			"tarde": g.on_opt("hora",2); ride_to(0.4,4.0,0)
 			"c1","c2": ride_to(0.5,3.0,0); await close_up(n,Vector3(3.6,1.4,2.2) if n=="c1" else Vector3(-2.0,1.8,3.8)); continue
 			"c3": ride_to(-1.4,7.0,0); await close_up(n,Vector3(3.6,0.9,0.7)); continue

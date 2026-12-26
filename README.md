@@ -43,5 +43,10 @@ Se mudar a forma da onda em `wave.gdshaderinc`, mude também em `wave.gd`. Se as
 
 ## Créditos
 
-- Corpo humano: malha base do MakeHuman, CC0.
-- Fontes Barlow e Barlow Condensed, licença OFL.
+Tudo abaixo é CC0 (domínio público): pode usar, mudar e vender, sem obrigação de citar.
+
+- Céus fotografados: ambientCG (DaySkyHDRI040B, 069B, 031B, 020B e EveningSkyHDRI046B)
+- Areia, rochas, casca de coqueiro, samambaia, pedras e árvore usada nas fotos da mata: Poly Haven e ambientCG
+- Corpo, pele, cabelo e olhos do surfista: MakeHuman, sistema de assets. As texturas vieram do pacote do Ubuntu (versão 1.1.1), cujos arquivos ainda trazem o aviso antigo AGPL; a equipe do MakeHuman publica hoje os mesmos assets como CC0. Antes de vender o jogo, troque pelos arquivos do pacote oficial: https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
+
+A mata distante usa impostores: cada árvore foi fotografada de 8 ângulos (`assets/mata/atlas_A.img`) e o shader `copa.gdshader` escolhe as fotos conforme a posição da câmera.

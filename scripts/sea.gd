@@ -5,7 +5,7 @@ const G:=9.81
 var hs:=2.6; var period:=12.5; var c:=7.6; var lam:=95.0; var chop:=0.22; var t:=20.0; var vp:=6.4; var left_len:=175.0; var right_len:=150.0
 var waves:Array[Wave]=[]; var strips:Array[MeshInstance3D]=[]; var smats:Array[ShaderMaterial]=[]; var sheet:MeshInstance3D; var shmat:ShaderMaterial
 var hi:ArrayMesh; var lo:ArrayMesh; var veil:ShaderMaterial; var mist:ShaderMaterial; var veil_i:MeshInstance3D; var mist_i:MeshInstance3D; var fx:=Node3D.new(); var spit:GPUParticles3D
-var pmats:Array[StandardMaterial3D]=[]; var emit:Array[GPUParticles3D]=[]; var count:=0; var focus:=Vector3.ZERO; var fside:=1.0; var fwave:Wave; var rng:=RandomNumberGenerator.new(); var pace:=1.0; var spawn_t:=0.0
+var pmats:Array[StandardMaterial3D]=[]; var emit:Array[GPUParticles3D]=[]; var count:=0; var focus:=Vector3.ZERO; var fside:=1.0; var fwave:Wave; var rng:=RandomNumberGenerator.new(); var pace:=1.0; var spawn_t:=0.0; static var hb:PackedByteArray
 const SET:=[0.55,0.8,1.0,0.94,0.72,0.38,0.32,0.42]
 func setup() -> void:
 	Wave.init(); Water.load_tex(); rng.seed=11
@@ -57,13 +57,23 @@ func wave_at(z:float) -> Wave:
 		if z<=w.zf and z>=w.zb: return w
 	return null
 func swash(x:float,z:float) -> float: return Wave.ss(-26,-1,z)*(0.10+0.16*sin(t*0.52+x*0.013+1.3*Wave.n1(x*0.03)))
+func rip(mx:float,mz:float) -> float: # ondulacao fina, a mesma que o shader desenha
+	if hb.is_empty(): hb=FileAccess.get_file_as_bytes("res://data/sea_h_128x32.bin")
+	var fx:=fposmod(mx/24.0,1.0)*128.0-0.5; var fz:=fposmod(mz/24.0,1.0)*128.0-0.5; var ix:=floori(fx); var iz:=floori(fz); var a:=fx-ix; var b:=fz-iz; var fr:=fposmod(t*5.0,32.0); var k:=int(fr); var g:=fr-k
+	var x0:=ix&127; var x1:=(ix+1)&127; var z0:=(iz&127)*128; var z1:=((iz+1)&127)*128; var o:=k*16384; var q:=((k+1)&31)*16384
+	var A:=lerpf(lerpf(hb[o+z0+x0],hb[o+z0+x1],a),lerpf(hb[o+z1+x0],hb[o+z1+x1],a),b); var B:=lerpf(lerpf(hb[q+z0+x0],hb[q+z0+x1],a),lerpf(hb[q+z1+x0],hb[q+z1+x1],a),b); return (lerpf(A,B,g)/255.0-0.5)*2.0*chop
+func rip_w(w:Wave,x:float,v:float,p:Vector3) -> float: return rip(x,w.mat(x,v))*(1.0-0.78*Wave.ss(-2.0,0.0,2.0-absf(p.z-w.crest_z)/w.H))*Wave.ss(0.0,-22.0,p.z)
 func surface(x:float,z:float) -> Dictionary: # altura, normal e fase da agua num ponto
-	var w:=wave_at(z); var ch:=chop*0.35*(sin(x*0.33+t*1.35)*0.5+sin(z*0.41-t*1.7+x*0.11)*0.5)*Wave.ss(0,-22,z)
-	if w==null: return {"y":ch,"n":Vector3.UP,"p":0.0,"w":null,"v":0.0,"zl":99.0}
-	var zl:=w.local_z(x,z)
-	if zl<-6.9 or zl>3.9: return {"y":ch+swash(x,z),"n":Vector3.UP,"p":w.ph(x),"w":w,"v":0.0 if zl<0 else 1.0,"zl":zl}
+	var w:=wave_at(z)
+	if w==null: return {"y":rip(x,z)*Wave.ss(0,-22,z),"n":Vector3.UP,"p":0.0,"w":null,"v":0.0,"zl":99.0}
+	var zl:=w.local_z(x,z); var e0:=w.pos(x,0.0)
+	if z<=e0.z: # costas da onda ate a proxima
+		var k:=clampf((e0.z-z)/maxf(e0.z-w.zb,0.1),0,1); return {"y":e0.y*(1.0-k)+rip(x,z+(w.mat(x,0.0)-e0.z)*(1.0-k))+swash(x,z),"n":Vector3.UP,"p":w.ph(x),"w":w,"v":0.0,"zl":zl}
+	var e1:=w.pos(x,1.0)
+	if z>=e1.z:
+		var k:=clampf((z-e1.z)/maxf(w.zf-e1.z,0.1),0,1); return {"y":e1.y*(1.0-k)+rip(x,z)*Wave.ss(0,-22,z)+swash(x,z),"n":Vector3.UP,"p":w.ph(x),"w":w,"v":1.0,"zl":zl}
 	var v:=w.v_at(x,z); var n:=w.normal(x,v); if n.y<0.05: n=Vector3(n.x,0.05,n.z).normalized()
-	return {"y":w.pos(x,v).y+ch*0.5+swash(x,z),"n":n,"p":w.ph(x),"w":w,"v":v,"zl":zl}
+	var P:=w.pos(x,v); return {"y":P.y+rip_w(w,x,v,P)/maxf(n.y,0.5)+swash(x,z),"n":n,"p":w.ph(x),"w":w,"v":v,"zl":zl}
 func floor_y(x:float,z:float) -> float: # agua sob quem esta na frente da onda, mesmo debaixo do lip
 	var w:=wave_at(z)
 	if w==null: return 0.0
@@ -125,6 +135,7 @@ func emitter(n:int,life:float,pos:Vector3,ext:Vector3,vel:Vector3,spread:float,v
 	var ig:=Gradient.new(); ig.set_color(0,Color(0.66,0.72,0.76)); ig.set_color(1,Color(1.08,1.06,1.03)); var it:=GradientTexture1D.new(); it.gradient=ig; it.use_hdr=true; m.color_initial_ramp=it
 	var g:=Gradient.new(); g.set_color(0,Color(1,1,1,0)); g.set_color(1,Color(1,1,1,0)); g.add_point(0.10,Color(1,1,1,alpha)); g.add_point(0.45,Color(1,1,1,alpha*0.6)); var gt:=GradientTexture1D.new(); gt.gradient=g; m.color_ramp=gt
 	p.process_material=m; var q:=QuadMesh.new(); q.size=Vector2.ONE; var sm:=StandardMaterial3D.new(); sm.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA; sm.billboard_mode=BaseMaterial3D.BILLBOARD_PARTICLES; sm.vertex_color_use_as_albedo=true; sm.albedo_texture=tex; sm.albedo_color=Color(0.93,0.96,0.98); sm.roughness=1.0; sm.cull_mode=BaseMaterial3D.CULL_DISABLED; sm.render_priority=3; sm.metallic_specular=0.0; sm.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED; pmats.append(sm); sm.set_meta("lum",lum); sm.proximity_fade_enabled=prox>0.0; sm.proximity_fade_distance=maxf(prox,0.01)
+	if prox<=0.0 or grow<=0.0: sm.distance_fade_mode=BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA; sm.distance_fade_min_distance=0.45; sm.distance_fade_max_distance=1.8
 	q.material=sm; p.draw_pass_1=q; p.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; fx.add_child(p); emit.append(p); return p
 func spray() -> void:
 	var pf:=puff_tex(); var dr:=drop_tex(); var sp:=drop_tex(26,1.6,4.6)

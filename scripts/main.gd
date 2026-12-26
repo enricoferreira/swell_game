@@ -1,7 +1,12 @@
 extends Node3D
 var sea:=Sea.new(); var scen:=Scenery.new(); var pl:=Player.new(); var hud:=Hud.new(); var cam:=Camera3D.new(); var sun:=DirectionalLight3D.new(); var env:=Environment.new(); var sky_m:=ShaderMaterial.new()
-var sky_t:=-99.0; var mode:=0; var playing:=false; var paused:=false; var look:=Vector2.ZERO; var look_v:=0.0; var cy:=0.0; var cy_r:=0.0; var croll:=0.0; var cbas:=Basis(); var cpos:=Vector3.ZERO; var snap:=true; var shake:=0.0; var racks:Array[Node3D]=[]; var near_b:=-1; var q_auto:=true; var q:=2; var fa:=0.0; var fn:=0; var ftot:=60.0; var au:={}; var prints:Array[Decal]=[]; var pi_n:=0; var pt_n:=0.0; var spit_t:=0.0; var bus_u:=0; var tried:=0
+var sky_t:=-99.0; var mode:=0; var playing:=false; var paused:=false; var look:=Vector2.ZERO; var look_v:=0.0; var cy:=0.0; var cy_r:=0.0; var croll:=0.0; var cbas:=Basis(); var cpos:=Vector3.ZERO; var snap:=true; var shake:=0.0; var racks:Array[Node3D]=[]; var near_b:=-1; var q_auto:=true; var q:=2; var fa:=0.0; var fn:=0; var ftot:=60.0; var au:={}; var prints:Array[Decal]=[]; var pi_n:=0; var pt_n:=0.0; var spit_t:=0.0; var bus_u:=0; var tried:=0; var ceus:={}; var ceu_t:={}
 const CAMS:=["Primeira pessoa","Atrás do surfista","Do canal","Drone","Bico da prancha"]
+static var warm:=[]
+func _init() -> void: # compila todos os shaders antes de desenhar qualquer coisa: evita engasgo e travamento na primeira vez
+	for n in ["sky","water","veil","mist","skin","fios","planta","palma","copa","chao"]: var s:Shader=load("res://shaders/%s.gdshader"%n); s.get_rid(); warm.append(s)
+	warm.append(Arte.bark()); warm.append(Board.material())
+	for m in warm: if m is Material: m.get_rid()
 func _ready() -> void:
 	randomize(); if OS.has_feature("template") and OS.get_cmdline_user_args().is_empty(): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	add_child(sea); sea.setup(); add_child(scen); scen.build(0.0); add_child(pl); pl.setup(sea,scen); world(); add_child(hud); sounds(); footprints(); boards()
@@ -10,23 +15,27 @@ func _ready() -> void:
 	if a.size()>0 and a[0]=="robo": add_child(load("res://scripts/robo.gd").new())
 	if a.size()>0 and a[0]=="demo": add_child(load("res://scripts/demo.gd").new())
 func world() -> void:
-	sky_m.shader=load("res://shaders/sky.gdshader"); var cb:=FileAccess.get_file_as_bytes("res://data/cloud_64.bin"); var sl:Array[Image]=[]
-	for i in 64: sl.append(Image.create_from_data(64,64,false,Image.FORMAT_R8,cb.slice(i*4096,(i+1)*4096)))
-	var t3:=ImageTexture3D.new(); t3.create(Image.FORMAT_R8,64,64,64,false,sl); sky_m.set_shader_parameter("cloud_tex",t3)
-	var sk:=Sky.new(); sk.sky_material=sky_m; sk.radiance_size=Sky.RADIANCE_SIZE_256; sk.process_mode=Sky.PROCESS_MODE_QUALITY
+	sky_m.shader=load("res://shaders/sky.gdshader"); ceus=JSON.parse_string(FileAccess.get_file_as_string("res://assets/ceu/info.json"))
+	var sk:=Sky.new(); sk.sky_material=sky_m; sk.radiance_size=Sky.RADIANCE_SIZE_256; sk.process_mode=Sky.PROCESS_MODE_INCREMENTAL
 	env.background_mode=Environment.BG_SKY; env.sky=sk; env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY; env.ambient_light_color=Color(0.80,0.84,0.86); env.ambient_light_sky_contribution=0.55; env.tonemap_mode=Environment.TONE_MAPPER_AGX; env.tonemap_exposure=1.15; env.glow_enabled=true; env.glow_intensity=0.35; env.glow_bloom=0.04; env.glow_hdr_threshold=1.6; env.adjustment_enabled=true; env.adjustment_contrast=1.08; env.adjustment_saturation=1.16; env.fog_mode=Environment.FOG_MODE_EXPONENTIAL; env.fog_light_color=Color(0.03,0.30,0.36); env.fog_density=0.34; env.fog_sky_affect=1.0
-	var we:=WorldEnvironment.new(); we.environment=env; add_child(we); sun.shadow_enabled=true; sun.directional_shadow_max_distance=70; sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.shadow_blur=1.6; sun.shadow_normal_bias=3.0; sun.shadow_bias=0.12; sun.light_angular_distance=0.0; add_child(sun)
+	var we:=WorldEnvironment.new(); we.environment=env; add_child(we); sun.shadow_enabled=true; sun.directional_shadow_max_distance=95; sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.shadow_blur=1.6; sun.shadow_normal_bias=3.0; sun.shadow_bias=0.12; sun.light_angular_distance=0.0; add_child(sun)
 	cam.near=0.05; cam.far=9000; cam.fov=70; add_child(cam)
-func set_sun(az:float,alt:float) -> void:
-	var d:=Vector3(sin(deg_to_rad(az))*cos(deg_to_rad(alt)),sin(deg_to_rad(alt)),cos(deg_to_rad(az))*cos(deg_to_rad(alt))); sun.look_at_from_position(d*100,Vector3.ZERO); var w:=clampf(alt/30.0,0,1); var col:=Color(1.0,0.58,0.30).lerp(Color(1.0,0.95,0.87),pow(w,0.7)); var e:=lerpf(1.25,2.3,w); sun.light_color=col; sun.light_energy=e
-	var sc:=Vector3(col.r,col.g,col.b)*e*0.62; sky_m.set_shader_parameter("sun_dir",d); sky_m.set_shader_parameter("sun_col",sc); sea.light(d,sc,Vector3(0.36,0.55,0.80).lerp(Vector3(0.52,0.46,0.55),pow(1.0-w,1.5))); sky_t=-99.0
+const CEU:=[["meiodia",62.0,2.2],["manha",20.0,2.35],["tarde",-68.0,1.5],["nublado",40.0,0.75],["tempestade",-30.0,0.35]]
+func set_sky(i:int) -> void: # a foto do ceu manda na posicao, na cor e na forca da luz
+	var n:String=CEU[i][0]; var az:float=deg_to_rad(CEU[i][1]); var e:float=CEU[i][2]; var o:Dictionary=ceus[n]
+	if not ceu_t.has(n): ceu_t[n]=ImageTexture.create_from_image(Image.create_from_data(2048,512,false,Image.FORMAT_RGBE9995,FileAccess.get_file_as_bytes("res://assets/ceu/%s.bin"%n)))
+	var alt:=deg_to_rad(float(o.alt)); var real:=Vector3(sin(az)*cos(alt),sin(alt),cos(az)*cos(alt)); alt=maxf(alt,deg_to_rad(6.5)); var d:=Vector3(sin(az)*cos(alt),sin(alt),cos(az)*cos(alt))
+	var col:Color=[Color(1.0,0.93,0.83),Color(1.0,0.97,0.92),Color(1.0,0.60,0.33),Color(0.93,0.97,1.0),Color(0.85,0.93,1.0)][i]; sun.look_at_from_position(d*100,Vector3.ZERO); sun.light_color=col; sun.light_energy=e; sun.shadow_opacity=1.0 if i<3 else 0.55; sun.shadow_blur=1.6 if i<3 else 5.0
+	var sc:=Vector3(col.r,col.g,col.b)*e*0.62; var hz:=Vector3(o.horizonte[0],o.horizonte[1],o.horizonte[2]); var sk:=Vector3(o.sky[0],o.sky[1],o.sky[2])
+	for k in [["ceu",ceu_t[n]],["sun_dir",d],["disc_dir",real],["sun_col",sc],["hz",hz],["disc",1.0 if i<3 else 0.0],["az",az]]: sky_m.set_shader_parameter(k[0],k[1])
+	scen.light(hz,sk); sea.light(d,sc,sk*1.25); env.tonemap_exposure=[1.15,1.10,1.35,1.30,2.0][i]
 func set_quality(i:int) -> void:
-	q=i; var vp:=get_viewport(); vp.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR if i<3 else Viewport.SCALING_3D_MODE_BILINEAR; vp.scaling_3d_scale=[0.60,0.75,0.88,1.0][i]; vp.msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_2X,Viewport.MSAA_4X][i]; sea.mesh_quality(i); sky_m.set_shader_parameter("steps_hi",[18,26,36,44][i]); sun.shadow_enabled=i>0
+	q=i; var vp:=get_viewport(); vp.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR if i<3 else Viewport.SCALING_3D_MODE_BILINEAR; vp.scaling_3d_scale=[0.60,0.75,0.88,1.0][i]; vp.msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_2X,Viewport.MSAA_4X][i]; sea.mesh_quality(i); sun.shadow_enabled=i>0
 	RenderingServer.directional_shadow_atlas_set_size([1024,2048,2048,4096][i],true); for p in sea.emit: p.amount_ratio=[0.35,0.6,0.85,1.0][i]
 func on_opt(k:String,i:int) -> void:
 	match k:
 		"mar": sea.configure([1.75,2.5,3.2,4.0][i],[0.16,0.20,0.26,0.32][i])
-		"hora": set_sun([62.0,14.0,-68.0][i],[24.0,58.0,9.0][i])
+		"hora": set_sky(i)
 		"ajuda": pl.assist=[1.0,0.5,0.0][i]
 		"base": pl.goofy=i==0
 		"qual":
@@ -149,9 +158,8 @@ func advance(dt:float) -> void:
 	# baforada perto da saida do tubo
 	spit_t-=dt; if playing and pl.st==Player.S.RIDE and tb>0.9 and pl.w.dc(pl.u)>-1.5 and float(pl.ride.get("tube",0.0))>1.6 and spit_t<-6.0: spit_t=0.9; one("baforada",0.9)
 	sea.spit.emitting=spit_t>0.0
-	for m in sea.smats: m.set_shader_parameter("wtrail",pl.trail); m.set_shader_parameter("wake_w",0.16 if pl.st==Player.S.RIDE else 0.26)
+	for m in sea.smats: m.set_shader_parameter("wtrail",pl.trail); m.set_shader_parameter("bpos",pl.bd); m.set_shader_parameter("bs",pl.bs if playing else Vector4.ZERO); m.set_shader_parameter("wake_w",0.16 if pl.st==Player.S.RIDE else 0.26)
 	camera(dt); sea.draw(cam.global_position); mix(dt); wash()
-	if absf(sea.t-sky_t)>25.0: sky_t=sea.t; sky_m.set_shader_parameter("ct",sea.t)
 func wash() -> void: # a agua apaga as pegadas
 	for k in 6:
 		var d:=prints[randi()%prints.size()]

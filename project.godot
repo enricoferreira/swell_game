@@ -1,7 +1,7 @@
 config_version=5
 [application]
 config/name="Swell"
-config/version="0.1"
+config/version="0.2"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7","Forward Plus")
 [display]
@@ -9,6 +9,10 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+[threading]
+
+worker_pool/max_threads=8
+
 [rendering]
 rendering_device/driver.windows="vulkan"
 renderer/rendering_method="forward_plus"
