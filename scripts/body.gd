@@ -68,12 +68,16 @@ func solve(P:Dictionary) -> void:
 # ---------- posturas ----------
 static func stand(bL:float,gf:float,crouch:float,lean:float,tube:float,arm:float,t:float,look:float) -> Dictionary: # gf=+1 regular (pe esquerdo na frente, olha p/ +X), -1 goofy
 	var back:=bL*0.5*0.60; var fr:=back-0.80; var f:=Vector3(gf,0,0); var up:=Vector3(0,1,0); var y0:=0.115
-	var hy:=lerpf(0.80,0.44,crouch); var hip:=Vector3(-gf*(0.06+0.10*crouch)+lean*0.16,y0+hy,(back+fr)*0.5+0.06)
-	var tors:=(up+f*(0.20+0.55*crouch)+Vector3(lean*0.42,0,-0.16-0.12*crouch)).normalized()
+	var hy:=lerpf(0.80,0.44,crouch); var hip:=Vector3(-gf*(0.06+0.10*crouch)+sin(lean)*hy*0.92,y0+hy*lerpf(1.0,cos(lean),0.9),(back+fr)*0.5+0.06)
+	var tors:=(up+f*(0.20+0.55*crouch)+Vector3(tan(clampf(lean,-0.9,0.9))*0.95,0,-0.16-0.12*crouch)).normalized()
 	var cf:=(f*0.72+Vector3(0,-0.15,-0.70)).normalized(); var br:=sin(t*1.7)*0.012
 	var ff:=Vector3(gf*-0.02,y0,fr); var bf:=Vector3(gf*-0.02,y0,back); var fb:=face(Vector3(gf,-0.02,-0.35),up); var bb:=face(Vector3(gf,-0.02,0.10),up)
 	var fh:=Vector3(gf*lerpf(0.30,0.34,tube)+lean*0.2,y0+hy+lerpf(0.36,0.06,tube)+0.10*arm+br,fr-lerpf(0.28,0.46,tube)); var bh:=Vector3(gf*lerpf(0.28,0.30,tube)-lean*0.12,y0+hy+lerpf(0.42,0.10,tube)-0.12*arm+br,back+lerpf(0.36,0.08,tube))
-	var P:={"hip":hip,"hipB":face((f+Vector3(0,0,-0.25)).normalized(),(up+f*0.15*crouch).normalized()),"chestB":face(cf,tors),"headB":face(Vector3(gf*0.10+look*0.5,-0.10,-1),up+Vector3(lean*0.2,0,0)),"curl":0.06}
+	var la:=Wave.ss(0.22,0.52,absf(lean))*(1.0-tube); var ls:=signf(lean) # na curva funda, a mao de dentro toca a agua e a de fora equilibra
+	var inn:=Vector3(ls*0.70,0.06+0.02*sin(t*9.0),0.10); var out:=Vector3(hip.x-ls*0.42,hip.y+0.62,-0.35)
+	if ls==gf: bh=bh.lerp(inn+Vector3(0,0,0.18),la); fh=fh.lerp(Vector3(ls*0.45,hip.y+0.22,fr-0.42),la*0.7)
+	else: fh=fh.lerp(inn+Vector3(0,0,-0.22),la); bh=bh.lerp(out+Vector3(0,0,0.65),la*0.8)
+	var P:={"hip":hip,"hipB":face((f+Vector3(0,0,-0.25)).normalized(),(up+f*0.15*crouch).normalized()),"chestB":face(cf,tors),"headB":face(Vector3(gf*0.10+look*0.5,-0.10,-1),up+Vector3(lean*0.30,0,0)),"curl":0.06}
 	var el:=Vector3(-gf*0.5,-0.7,0.1)
 	if gf>0: P.merge({"fl":ff,"fr":bf,"flB":fb,"frB":bb,"hl":fh,"hr":bh,"el":el,"er":el,"kl":Vector3(gf,0.1,-0.35),"kr":Vector3(gf,0.1,-0.25)})
 	else: P.merge({"fr":ff,"fl":bf,"frB":fb,"flB":bb,"hr":fh,"hl":bh,"el":el,"er":el,"kr":Vector3(gf,0.1,-0.35),"kl":Vector3(gf,0.1,-0.25)})

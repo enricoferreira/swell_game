@@ -1,16 +1,31 @@
 extends Node
 # roteiro automatico para conferir as telas
-var g; var list:PackedStringArray
+var warmf:=int(OS.get_environment("WF")) if OS.has_environment("WF") else 30; var g; var list:PackedStringArray
 func _ready() -> void: name="Demo"; g=get_parent(); list=OS.get_cmdline_user_args().slice(2); run.call_deferred()
 func shot(n:String) -> void:
-	for i in 5: g.camera(0.0001); g.sea.draw(g.cam.global_position); await get_tree().process_frame
+	for i in warmf: # quadros de verdade, para as gotas voarem
+		if hold: pilot(false)
+		else: nothing(0)
+		if g.playing: g.advance(1.0/60.0)
+		else: g.sea.step(1.0/60.0); g.advance(0.0)
+		await get_tree().process_frame
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/tmp/d_%s.png"%n); print("ok ",n)
+	if OS.has_environment("SIMD"): var im:Image=g.ond.vp[1].get_texture().get_image(); print(im.get_format()," ",im.get_size()); im.convert(Image.FORMAT_RGBAF); var fo:=FileAccess.open("/tmp/sim.raw",FileAccess.WRITE); fo.store_buffer(im.get_data()); fo.close(); print(g.pl.bd," ",g.ond.ctr)
 func sim(sec:float,f:Callable) -> void:
 	for i in int(sec*60): f.call(i/60.0); g.advance(1.0/60.0)
 func close_up(n:String,off:Vector3) -> void:
 	var p:Player=g.pl; g.cam.cull_mask=0xFFFFF; g.cam.fov=42; g.cam.look_at_from_position(p.P+off,p.P+Vector3(0,0.75,0)); g.sea.draw(g.cam.global_position)
 	for i in 4: await get_tree().process_frame
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/tmp/d_%s.png"%n); print("ok ",n)
+func pilot(top:bool) -> bool: # sobe e desce na parede; devolve true na hora da foto
+	var p:Player=g.pl; var h:=p.P.y/p.w.H; var up:=p.rv.normalized().y; g.pl.inp={"x":(-p.side if up<0.35 and h<0.45 else (p.side if h>0.62 and up>-0.3 else 0.0)) if p.st==Player.S.RIDE and p.ride.t>0.8 else 0.0,"y":0.0,"act":false,"stall":false,"run":false}
+	return p.st==Player.S.RIDE and p.ride.t>4.0 and ((h>0.55 and p.lean*p.side<-0.6 and up<0.4) if top else (h<0.30 and p.latg>2.6))
+func carve(top:bool) -> void:
+	g.pl.take(0); g.pl.auto=false; g.pl.autopop=true; g.pl.drop_in(1.0); hold=true
+	for i in 60*30:
+		if pilot(top): return
+		g.advance(1.0/60.0)
+var hold:=false
 func nothing(_t) -> void: g.pl.inp={"x":0.0,"y":0.0,"act":false,"stall":false,"run":false}; g.hud.tick(1.0/60.0)
 func ride_to(d:float,t:float,b:int) -> void:
 	g.pl.take(b); g.sea.reset(); g.pl.lineup(); g.pl.auto=true; g.pl.auto_d=d
@@ -32,7 +47,7 @@ func run() -> void:
 			for i in 900: g.sea.step(1.0/60.0)
 			g.hud.tick(0.1); g.advance(0.016); await shot(n); continue
 		if not g.playing: g.begin()
-		g.mode=0; g.pl.auto=false; g.snap=true; g.look=Vector2.ZERO
+		g.mode=0; hold=false; g.pl.autopop=false; g.again=-1.0; g.hud.fade.color.a=0.0; g.pl.auto=false; g.snap=true; g.look=Vector2.ZERO
 		match n:
 			"praia": g.pl.spawn_beach(); g.look.y=-0.02; sim(1.5,nothing)
 			"pranchas": g.pl.spawn_beach(); g.pl.P=Vector3(150,0,18.3); g.look.y=-0.12; sim(1.0,nothing)
@@ -42,6 +57,11 @@ func run() -> void:
 			"raso3": g.pl.spawn_beach(); g.pl.take(1); g.pl.P=Vector3(150,0,2); g.mode=1; g.look=Vector2(0.9,0.2); sim(3.2,func(t): nothing(t); g.pl.inp.y=1.0)
 			"remada","remada3": g.pl.take(0); g.pl.lineup(); g.pl.P=Vector3(120,0,-150); g.pl.yaw=0.0; g.mode=1 if n=="remada3" else 0; g.look=Vector2(0.8,0.1) if n=="remada3" else Vector2.ZERO; sim(4.2,func(t): nothing(t); g.pl.inp.y=1.0; g.look_v=1.0)
 			"sentado": g.pl.take(0); g.pl.lineup(); g.mode=1; g.look=Vector2(0.9,0.1); sim(5.0,func(t): nothing(t); g.look_v=1.0)
+			"solta": carve(false)
+			"solta3": g.mode=1; carve(false)
+			"bat": carve(true)
+			"bat3": g.mode=1; carve(true)
+			"batc": g.mode=2; carve(true)
 			"onda": ride_to(0.5,3.0,0)
 			"onda3": g.mode=1; ride_to(0.5,3.2,0)
 			"canal": g.mode=2; ride_to(0.3,4.0,0)

@@ -41,6 +41,14 @@ Quase tudo é criado por código quando o jogo começa. Por isso `main.tscn` apa
 
 Se mudar a forma da onda em `wave.gdshaderinc`, mude também em `wave.gd`. Se as duas ficarem diferentes, a prancha descola da água.
 
+## O que é simulado
+
+- **Água em volta da prancha** (`scripts/ondula.gd`, `shaders/ondula.gdshader`): equação da onda numa janela de 20 m que segue o surfista. A prancha empurra a água, e a espuma é arrastada e some sozinha.
+- **Gotas** (`shaders/borrifo.gdshader`, `gota.gdshader`): nascem da própria onda e da borda da prancha, em rajadas irregulares, com arrasto do ar.
+- **Respingos** (`assets/agua/respingo*.img`): 8 filmes gerados por `ferramentas/splash.c`, com 90 a 130 mil gotas cada.
+- **Luz no tubo** (`data/tubo_sdf.bin`): campo de distância da seção da onda. O shader segue o raio do sol pela lâmina e o reflexo dentro do tubo.
+- **Prancha** (`scripts/player.gd`): inclinação com inércia, raio de curva, força lateral máxima, derrapagem e pernas que comprimem e soltam.
+
 ## Créditos
 
 Tudo abaixo é CC0 (domínio público): pode usar, mudar e vender, sem obrigação de citar.

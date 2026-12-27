@@ -1,6 +1,6 @@
 class_name Water extends RefCounted
 static var foam:ImageTexture
-static var tex:={}
+static var tex:={}; static var esp:ImageTexture; static var filme:Texture2DArray
 static func bin_tex(path:String,n:int) -> ImageTexture:
 	var im:=Image.create_from_data(n,n,false,Image.FORMAT_RGBA8,FileAccess.get_file_as_bytes(path)); im.generate_mipmaps(); return ImageTexture.create_from_image(im)
 static func load_tex() -> void:
@@ -12,6 +12,16 @@ static func load_tex() -> void:
 	for i in 32:
 		var im:=Image.create_from_data(256,256,false,Image.FORMAT_RGBA8,sb.slice(i*sz,(i+1)*sz)); im.generate_mipmaps(); ims.append(im)
 	var ta:=Texture2DArray.new(); ta.create_from_images(ims); tex["sea"]=ta; tex["foam_tex"]=foam
+	esp=Arte.tex("res://assets/agua/espuma.img"); tex["esp"]=esp
+	var db:=FileAccess.get_file_as_bytes("res://data/tubo_sdf.bin"); var sl:Array[Image]=[]
+	for i in 49: sl.append(Image.create_from_data(256,64,false,Image.FORMAT_RH,db.slice(i*32768,(i+1)*32768)))
+	var t3:=ImageTexture3D.new(); t3.create(Image.FORMAT_RH,256,64,49,false,sl); tex["sdf"]=t3
+	var cb:=FileAccess.get_file_as_bytes("res://data/caustica.bin"); var ci:Array[Image]=[]
+	for i in 32: var im:=Image.create_from_data(256,256,false,Image.FORMAT_L8,cb.slice(i*65536,(i+1)*65536)); im.generate_mipmaps(); ci.append(im)
+	var ca:=Texture2DArray.new(); ca.create_from_images(ci); tex["cau"]=ca
+	var fi:Array[Image]=[]
+	for i in 8: var im:=Image.new(); im.load_webp_from_buffer(FileAccess.get_file_as_bytes("res://assets/agua/respingo%d.img"%i)); im.convert(Image.FORMAT_RGB8); im.generate_mipmaps(); fi.append(im)
+	filme=Texture2DArray.new(); filme.create_from_images(fi)
 static func material(sh:String) -> ShaderMaterial:
 	load_tex(); var m:=ShaderMaterial.new(); m.shader=load("res://shaders/%s.gdshader"%sh)
 	for k in tex: m.set_shader_parameter(k,tex[k])

@@ -1,16 +1,16 @@
 extends Node3D
-var sea:=Sea.new(); var scen:=Scenery.new(); var pl:=Player.new(); var hud:=Hud.new(); var cam:=Camera3D.new(); var sun:=DirectionalLight3D.new(); var env:=Environment.new(); var sky_m:=ShaderMaterial.new()
-var sky_t:=-99.0; var mode:=0; var playing:=false; var paused:=false; var look:=Vector2.ZERO; var look_v:=0.0; var cy:=0.0; var cy_r:=0.0; var croll:=0.0; var cbas:=Basis(); var cpos:=Vector3.ZERO; var snap:=true; var shake:=0.0; var racks:Array[Node3D]=[]; var near_b:=-1; var q_auto:=true; var q:=2; var fa:=0.0; var fn:=0; var ftot:=60.0; var au:={}; var prints:Array[Decal]=[]; var pi_n:=0; var pt_n:=0.0; var spit_t:=0.0; var bus_u:=0; var tried:=0; var ceus:={}; var ceu_t:={}
-const CAMS:=["Primeira pessoa","Atrás do surfista","Do canal","Drone","Bico da prancha"]
+var sea:=Sea.new(); var ond:=Ondula.new(); var scen:=Scenery.new(); var pl:=Player.new(); var hud:=Hud.new(); var cam:=Camera3D.new(); var sun:=DirectionalLight3D.new(); var env:=Environment.new(); var sky_m:=ShaderMaterial.new()
+var sky_t:=-99.0; var mode:=1; var playing:=false; var paused:=false; var look:=Vector2.ZERO; var look_v:=0.0; var cy:=0.0; var cy_r:=0.0; var croll:=0.0; var cbas:=Basis(); var cpos:=Vector3.ZERO; var snap:=true; var shake:=0.0; var racks:Array[Node3D]=[]; var near_b:=-1; var q_auto:=true; var q:=2; var fa:=0.0; var fn:=0; var ftot:=60.0; var au:={}; var prints:Array[Decal]=[]; var pi_n:=0; var pt_n:=0.0; var spit_t:=0.0; var bus_u:=0; var tried:=0; var again:=-1.0; var fadet:=-1.0; var slow:=0.0; var kick:=0.0; var chase_y:=0.4; var chase_s:=1.0; var gpu:=0.0; var ceus:={}; var ceu_t:={}
+const CAMS:=["Primeira pessoa","Seguindo","Do canal","Drone","Bico da prancha"]
 static var warm:=[]
 func _init() -> void: # compila todos os shaders antes de desenhar qualquer coisa: evita engasgo e travamento na primeira vez
-	for n in ["sky","water","veil","mist","skin","fios","planta","palma","copa","chao"]: var s:Shader=load("res://shaders/%s.gdshader"%n); s.get_rid(); warm.append(s)
+	for n in ["sky","water","veil","mist","skin","fios","planta","palma","copa","chao","gota","nevoa","borrifo","ondula"]: var s:Shader=load("res://shaders/%s.gdshader"%n); s.get_rid(); warm.append(s)
 	warm.append(Arte.bark()); warm.append(Board.material())
 	for m in warm: if m is Material: m.get_rid()
 func _ready() -> void:
 	randomize(); if OS.has_feature("template") and OS.get_cmdline_user_args().is_empty(): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
-	add_child(sea); sea.setup(); add_child(scen); scen.build(0.0); add_child(pl); pl.setup(sea,scen); world(); add_child(hud); sounds(); footprints(); boards()
-	pl.say.connect(func(t): hud.say(t)); pl.finished.connect(func(r): hud.result(r)); pl.hit.connect(on_hit); hud.start.connect(begin); hud.changed.connect(on_opt); hud.act.connect(on_act)
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true); add_child(sea); sea.setup(); add_child(ond); ond.setup(640); add_child(scen); scen.build(0.0); add_child(pl); pl.setup(sea,scen); world(); add_child(hud); sounds(); footprints(); boards()
+	pl.say.connect(func(t): hud.say(t)); pl.finished.connect(func(r): hud.result(r)); pl.trick.connect(func(n,p): hud.trick(n,p)); pl.hit.connect(on_hit); hud.start.connect(begin); hud.changed.connect(on_opt); hud.act.connect(on_act)
 	var a:=OS.get_cmdline_user_args(); set_quality(int(a[1]) if a.size()>1 and a[0]=="demo" else 2); on_opt("mar",1); on_opt("hora",0); on_opt("ajuda",0); pl.visible=false; hud.first.grab_focus()
 	if a.size()>0 and a[0]=="robo": add_child(load("res://scripts/robo.gd").new())
 	if a.size()>0 and a[0]=="demo": add_child(load("res://scripts/demo.gd").new())
@@ -30,14 +30,17 @@ func set_sky(i:int) -> void: # a foto do ceu manda na posicao, na cor e na forca
 	for k in [["ceu",ceu_t[n]],["sun_dir",d],["disc_dir",real],["sun_col",sc],["hz",hz],["disc",1.0 if i<3 else 0.0],["az",az]]: sky_m.set_shader_parameter(k[0],k[1])
 	scen.light(hz,sk); sea.light(d,sc,sk*1.25); env.tonemap_exposure=[1.15,1.10,1.35,1.30,2.0][i]
 func set_quality(i:int) -> void:
-	q=i; var vp:=get_viewport(); vp.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR if i<3 else Viewport.SCALING_3D_MODE_BILINEAR; vp.scaling_3d_scale=[0.60,0.75,0.88,1.0][i]; vp.msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_2X,Viewport.MSAA_4X][i]; sea.mesh_quality(i); sun.shadow_enabled=i>0
-	RenderingServer.directional_shadow_atlas_set_size([1024,2048,2048,4096][i],true); for p in sea.emit: p.amount_ratio=[0.35,0.6,0.85,1.0][i]
+	q=i; var vp:=get_viewport(); vp.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR if i<3 else Viewport.SCALING_3D_MODE_BILINEAR; vp.scaling_3d_scale=[0.60,0.75,0.88,1.0,1.25][i]; vp.msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_2X,Viewport.MSAA_4X,Viewport.MSAA_4X][i]; sea.mesh_quality(i); sun.shadow_enabled=i>0
+	RenderingServer.directional_shadow_atlas_set_size([1024,2048,2048,4096,8192][i],true); sea.ratio=[0.22,0.42,0.65,0.85,1.0][i]
+	for m in sea.smats: m.set_shader_parameter("fino",[0,1,1,2,3][i])
 func on_opt(k:String,i:int) -> void:
 	match k:
 		"mar": sea.configure([1.75,2.5,3.2,4.0][i],[0.16,0.20,0.26,0.32][i])
 		"hora": set_sky(i)
 		"ajuda": pl.assist=[1.0,0.5,0.0][i]
 		"base": pl.goofy=i==0
+		"cam": mode=1-i
+		"prancha": pl.take(i); pl.board.visible=playing
 		"qual":
 			q_auto=i==0; tried=0
 			if i>0: set_quality(i-1)
@@ -45,19 +48,31 @@ func on_act(k:String) -> void:
 	match k:
 		"sair": get_tree().quit()
 		"voltar": pause(false)
+		"onda": pause(false); next_wave()
 		"pico":
-			pause(false)
+			pause(false); again=-1.0; pl.autopop=false
 			if pl.bt<0: pl.take(0)
 			pl.lineup(); snap=true; hud.say("Espere a série olhando para o fundo. Quando a onda chegar, vire para a praia e reme com W.",9)
 		"praia":
-			pause(false); pl.spawn_beach(); pl.bt=-1; pl.board.visible=false; snap=true
+			again=-1.0; pl.autopop=false; pause(false); pl.spawn_beach(); pl.bt=-1; pl.board.visible=false; snap=true
 			for r in racks: r.visible=true
 		"menu": pause(false); playing=false; hud.menu.visible=true; hud.game.visible=false; pl.visible=false; Input.mouse_mode=Input.MOUSE_MODE_VISIBLE; hud.first.grab_focus()
 func begin() -> void:
 	hud.menu.visible=false; hud.game.visible=true; pl.visible=true; playing=true; snap=true; look=Vector2.ZERO; Input.mouse_mode=Input.MOUSE_MODE_CAPTURED; pl.bt=-1; pl.board.visible=false
 	for r in racks: r.visible=true
-	if hud.val.inicio==1: on_act("pico")
+	again=-1.0; pl.autopop=false
+	if hud.val.inicio==0: next_wave(); hud.say("A e D viram a prancha. Segure Espaço para comprimir e solte para acelerar.",7)
+	elif hud.val.inicio==1: on_act("pico")
 	else: pl.spawn_beach(); hud.say("As pranchas estão à sua frente, na areia. Chegue perto e aperte E.",9)
+func next_wave() -> void: # sem espera: a proxima onda ja esta chegando
+	if pl.bt<0: pl.take(clampi(hud.val.prancha,0,2))
+	var x:=ax(KEY_A,KEY_D); pl.autopop=true; pl.drop_in(-1.0 if x>0.0 else 1.0); again=-1.0; snap=true; look=Vector2.ZERO; hud.fade.color.a=1.0; shake=0.0
+func flow(dt:float) -> void:
+	if again<0.0: hud.fade.color.a=move_toward(hud.fade.color.a,0.0,dt*2.6); return
+	again-=dt
+	if pl.inp.act and again<1.9: again=minf(again,0.30)
+	hud.fade.color.a=clampf(1.0-again/0.30,0,1)
+	if again<=0.0: next_wave()
 func pause(b:bool) -> void:
 	paused=b; hud.pausem.visible=b; Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if b else Input.MOUSE_MODE_CAPTURED
 	if b: hud.pfirst.grab_focus()
@@ -101,7 +116,10 @@ func on_hit(k:String) -> void:
 		"espuma": one("vaca",0.8,1.2); shake=0.8
 		"vaca": one("vaca",1.0); shake=1.0
 		"levantou": one("splash",0.45,1.1)
-		"pouso": one("splash",0.8); shake=0.45
+		"pouso": one("splash",0.8); shake=0.55
+		"batida": one("vaca",0.55,1.5); one("splash",0.8,0.8); shake=0.55; slow=0.16; kick=1.0
+		"rasgada": one("splash",0.65,0.85); shake=0.25; kick=0.6
+		"impulso": one("splash",0.30,1.3); kick=0.45
 func mix(dt:float) -> void:
 	var c:=cam.global_position; var br:=0.0
 	for w in sea.waves:
@@ -124,10 +142,12 @@ func _input(e:InputEvent) -> void:
 		if e.keycode==KEY_C: next_cam()
 		if e.keycode==KEY_F and pl.st!=Player.S.RIDE: on_act("pico")
 		if e.keycode==KEY_E: grab()
+		if e.keycode==KEY_R: next_wave()
 	if e is InputEventJoypadButton and e.pressed:
 		if e.button_index==JOY_BUTTON_START: pause(not paused)
 		if not paused and e.button_index==JOY_BUTTON_Y: next_cam()
 		if not paused and e.button_index==JOY_BUTTON_X: grab()
+		if not paused and e.button_index==JOY_BUTTON_B: next_wave()
 func next_cam() -> void: mode=(mode+1)%CAMS.size(); snap=true; look=Vector2.ZERO; hud.say(CAMS[mode],1.6)
 func grab() -> void:
 	if near_b<0 or pl.st!=Player.S.WALK: return
@@ -152,13 +172,19 @@ func _process(dt:float) -> void:
 	advance(dt)
 func advance(dt:float) -> void:
 	sea.step(dt)
-	if playing: pl.tick(dt); sea.focus=pl.P; guide(dt)
+	if playing:
+		pl.tick(dt); sea.focus=pl.P; guide(dt)
+		if pl.autopop and again<0.0 and pl.st!=Player.S.RIDE and pl.st!=Player.S.GLIDE and pl.st!=Player.S.AIR: again=2.5
+		flow(dt)
 	else: attract()
-	var tb:=pl.intube if playing else 0.0; Engine.time_scale=lerpf(1.0,0.72,Wave.ss(0.5,1.0,tb)) if hud.val.lenta==0 and playing and not paused else 1.0
+	var tb:=pl.intube if playing else 0.0; slow=maxf(slow-dt,0.0); kick=maxf(kick-dt*2.2,0.0); Engine.time_scale=lerpf(1.0,0.72,Wave.ss(0.5,1.0,tb))*(0.55 if slow>0.0 else 1.0) if hud.val.lenta==0 and playing and not paused else 1.0
 	# baforada perto da saida do tubo
 	spit_t-=dt; if playing and pl.st==Player.S.RIDE and tb>0.9 and pl.w.dc(pl.u)>-1.5 and float(pl.ride.get("tube",0.0))>1.6 and spit_t<-6.0: spit_t=0.9; one("baforada",0.9)
-	sea.spit.emitting=spit_t>0.0
-	for m in sea.smats: m.set_shader_parameter("wtrail",pl.trail); m.set_shader_parameter("bpos",pl.bd); m.set_shader_parameter("bs",pl.bs if playing else Vector4.ZERO); m.set_shader_parameter("wake_w",0.16 if pl.st==Player.S.RIDE else 0.26)
+	sea.sopra=spit_t>0.0
+	var hk:=pl.bs.z if playing else 0.0; ond.blob=Vector4(pl.bpos.x,pl.bd.y if pl.st!=Player.S.WIPE else pl.trail[0].y,0.9,pl.burst) if playing else Vector4.ZERO; ond.step(dt,pl.bd,Vector4(pl.bs.x,pl.bs.y,hk,pl.lean if pl.st==Player.S.RIDE else 0.0),pl.flowR if pl.st==Player.S.RIDE or pl.st==Player.S.GLIDE else pl.vel.length(),sea.t)
+	for m in sea.smats: m.set_shader_parameter("simt",ond.tex()); m.set_shader_parameter("simw",Vector4(ond.ctr.x,ond.ctr.y,Ondula.SIZE,1.0 if playing else 0.0)); m.set_shader_parameter("wtrail",pl.trail); m.set_shader_parameter("bpos",pl.bd); m.set_shader_parameter("bs",pl.bs if playing else Vector4.ZERO); m.set_shader_parameter("wake_w",0.16 if pl.st==Player.S.RIDE else 0.26)
+	var cv:=pl.vel if playing and (pl.st==Player.S.RIDE or pl.st==Player.S.GLIDE or pl.st==Player.S.AIR) else Vector3.ZERO
+	for m in sea.dmats: m.set_shader_parameter("base",cv)
 	camera(dt); sea.draw(cam.global_position); mix(dt); wash()
 func wash() -> void: # a agua apaga as pegadas
 	for k in 6:
@@ -198,11 +224,11 @@ func guide(_dt:float) -> void:
 func quality_watch(rd:float) -> void:
 	fa+=rd; fn+=1
 	if fa>=1.0:
-		ftot=fn/fa; fa=0.0; fn=0; hud.fps.text="%d fps · %s · %s"%[int(ftot),["leve","média","alta","máxima"][q],CAMS[mode]]
+		ftot=fn/fa; fa=0.0; fn=0; gpu=RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()); hud.fps.text="%d fps · placa %s ms · %s · %s"%[int(ftot),hud.num(gpu),["leve","média","alta","máxima","ultra"][q],CAMS[mode]]
 		if q_auto and get_node_or_null("Demo")==null:
-			tried=tried+1 if ftot<53.0 else (tried-1 if ftot>88.0 else 0)
+			tried=tried+1 if ftot<53.0 else (tried-1 if (gpu>0.1 and gpu<8.5) or ftot>88.0 else 0)
 			if tried>=3 and q>0: set_quality(q-1); tried=0
-			elif tried<=-6 and q<3: set_quality(q+1); tried=-999
+			elif tried<=-5 and q<4: set_quality(q+1); tried=-999
 # ---------------- cameras ----------------
 func camera(dt:float) -> void:
 	if not playing: snap=true; return
@@ -216,7 +242,7 @@ func camera(dt:float) -> void:
 			if on: 
 				var vd:=pl.rv if pl.st==S.RIDE else pl.vel-Vector3(0,0,sea.c); vd.y=0; vd.z=clampf(vd.z,-1.5,3.0)
 				if vd.length()>2.5: yw=lerp_angle(yw,atan2(-vd.x,-vd.z),lerpf(0.78,1.0,pl.intube))
-				pit=-0.27+0.03*pl.intube+clampf(pl.vel.y*0.018,-0.16,0.12)+0.06*pl.intube; rol=-pl.steer_s*0.13+clampf(pl.n.dot(Basis(Vector3.UP,yw)*Vector3.RIGHT),-0.6,0.6)*-0.10; fov=84.0+clampf(pl.speed-8.0,0,7)*1.1
+				pit=-0.27+0.03*pl.intube+clampf(pl.vel.y*0.018,-0.16,0.12)+0.06*pl.intube; rol=pl.lean*0.30*clampf(pl.flowR/8.0,0.4,1.1)+clampf(pl.n.dot(Basis(Vector3.UP,yw)*Vector3.RIGHT),-0.6,0.6)*-0.12; yw+=pl.lean*0.20; pit-=0.05*clampf(pl.load-1.0,0,2); fov=85.0+clampf(pl.speed-7.0,0,8)*1.7+7.0*kick
 			elif pl.st==S.GLIDE: pit=-0.28; fov=80
 			elif pl.st==S.PADDLE: pit=-0.05+0.10*pl.sit_k; fov=78
 			elif pl.st==S.WALK: fov=74
@@ -229,8 +255,13 @@ func camera(dt:float) -> void:
 			var ds:=3.4 if pl.st==S.WALK else lerpf(5.2,3.1,pl.intube); var a:=atan2(-hd.x,-hd.z)
 			if on: a=atan2(-pl.vel.x,-(pl.vel.z-sea.c*0.55))
 			var b:=Basis(Vector3.UP,a+look.x)*Basis(Vector3.RIGHT,clampf(look.y*0.7-0.20*(1.0-pl.intube),-1.2,0.35)); var piv:=pl.P+Vector3.UP*lerpf(1.25,0.75,pl.intube); pos=piv+b*Vector3(0,0,ds); fov=66; k=7.0; bas=Basis.looking_at(piv+hd*0.8-pos)
-			if on: # de lado, com a parede ao fundo; no tubo, olhando para dentro dele
-				var of:=Vector3(-pl.side*1.9,1.35,4.3).lerp(Vector3(pl.side*3.5,0.55,0.55),Wave.ss(0,1,pl.intube)); pos=pl.P+Basis(Vector3.UP,look.x)*of; bas=Basis.looking_at(pl.P+Vector3(pl.side*0.5*(1.0-pl.intube),0.75,0)-pos); k=5.0
+			if on and pl.w!=null: # sobe a parede atrasada, segura la em cima olhando para baixo e mergulha atras dele
+				var hh:=clampf(pl.P.y/maxf(pl.w.H,0.5),0.0,1.4); chase_y=lerpf(chase_y,hh,1.0-exp(-dt*(2.6 if hh>chase_y else 1.7))) if not snap else hh; chase_s=lerpf(chase_s,pl.side,1.0-exp(-dt*2.0)) if not snap else pl.side
+				var tb2:=Wave.ss(0,1,pl.intube); var bk:=lerpf(4.3,3.0,tb2)+0.10*pl.speed; var of:=Vector3(-chase_s*bk*0.80,1.05+chase_y*1.15*minf(pl.w.H,3.2)-pl.P.y+0.35*pl.P.y,bk*lerpf(0.62,0.95,chase_y)*0.62+0.5)
+				of=of.lerp(Vector3(chase_s*3.4,0.55,0.55),tb2); pos=pl.P+Basis(Vector3.UP,look.x)*of; var fr:=(pl.w.p1+0.55*pl.w.H) if chase_s>0.0 else (pl.w.p2-0.55*pl.w.H)
+				if pl.w.pcap>1.8: pos.x=maxf(pos.x,fr) if chase_s>0.0 else minf(pos.x,fr); pos.z=maxf(pos.z,pl.w.crest_z+pl.w.H*lerpf(0.9,1.55,Wave.ss(0.0,1.5,-pl.w.dc(pl.P.x)))) # nunca atras da cortina
+				var tgt:=pl.P+Vector3(chase_s*(1.1+0.10*pl.speed)*(1.0-tb2),0.62+0.25*pl.rv.y*0.10,0)+pl.xf.basis.y*0.25
+				bas=Basis.looking_at(tgt-pos,Vector3.UP)*Basis(Vector3(0,0,1),pl.lean*0.10*(1.0-tb2)); k=7.5; fov=68.0+clampf(pl.speed-7.0,0,8)*1.4+6.0*kick
 			pos=lift(pos,0.40)
 		2:
 			var w:=pl.w if (on or pl.st==S.GLIDE) and pl.w!=null else null
@@ -245,7 +276,7 @@ func camera(dt:float) -> void:
 	var ad:=Vector3(0,0,sea.c)*dt if on and m!=0 else Vector3.ZERO
 	if snap: cpos=pos; cbas=bas; snap=false
 	else: cpos=(cpos+ad).lerp(pos,1.0-exp(-dt*k)) if m!=0 else pos; cbas=Basis(cbas.get_rotation_quaternion().slerp(bas.get_rotation_quaternion(),1.0-exp(-dt*(k if m==0 else k*1.4)))) if m!=0 or pl.st==S.WIPE else bas
-	var j:=shake*shake*0.05; cam.global_transform=Transform3D(cbas*Basis.from_euler(Vector3(sin(sea.t*31.0),sin(sea.t*27.0+1.0),sin(sea.t*23.0))*j),cpos); cam.fov=lerpf(cam.fov,fov,1.0-exp(-dt*5.0)); pl.body.setp("near_cut",0.27 if m==0 else 0.0); cam.cull_mask=0xFFFFF if mode!=0 or m!=0 else 0xFFFFF&~2
+	var j:=shake*shake*0.05+(0.0011*clampf(pl.flowR-5.0,0,8)*(1.0+pl.latg) if on else 0.0); cam.global_transform=Transform3D(cbas*Basis.from_euler(Vector3(sin(sea.t*31.0),sin(sea.t*27.0+1.0),sin(sea.t*23.0))*j),cpos); cam.fov=lerpf(cam.fov,fov,1.0-exp(-dt*5.0)); pl.body.setp("near_cut",0.27 if m==0 else 0.0); cam.cull_mask=0xFFFFF if mode!=0 or m!=0 else 0xFFFFF&~2
 func lift(p:Vector3,h:float) -> Vector3:
 	var y:float=sea.floor_y(p.x,p.z) if pl.st==Player.S.RIDE or pl.st==Player.S.AIR else float(sea.surface(p.x,p.z).y)
 	p.y=maxf(p.y,maxf(y,scen.height(p.x,p.z))+h); return p
